@@ -71,7 +71,6 @@ class X25519ControllerTest {
         decryptCipherParam.setRemoteKeyMaterial(ourSerializedKeyPair.getKeyMaterial());
 
         CipherResponse decryptedCipherResponse = x25519Controller.decrypt(decryptCipherParam);
-        //System.out.println(decryptedCipherResponse.getBase64Data());
         assertEquals(base64Data, new String(Base64.getDecoder().decode(decryptedCipherResponse.getBase64Data())), "Encrypted and Decrypted Successfully");
 
     }
@@ -82,7 +81,6 @@ class X25519ControllerTest {
         final SerializedKeyPair serverKeyPair = x25519Controller.generateKey();
         String serverPublicKey = serverKeyPair.getKeyMaterial().getDhPublicKey().getKeyValue();
         String serverPrivateKey = serverKeyPair.getPrivateKey();
-        System.out.println("Server public key" + serverPublicKey);
         //Generate remote key pair
         final SerializedKeyPair clientKeyPair = x25519Controller.generateKey();
         String clientPublicKey = clientKeyPair.getKeyMaterial().getDhPublicKey().getKeyValue();
@@ -90,14 +88,12 @@ class X25519ControllerTest {
         //Happening on Server
         SecretKeySpec spec = new SecretKeySpec(clientPublicKey, serverPrivateKey);
         SerializedSecretKey serverSideKey = x25519Controller.getSharedKey(spec);
-        System.out.println("The key that is generated on server side is ["+serverSideKey.getKey());
 
         //Happening on Client
         SecretKeySpec mobileSpec = new SecretKeySpec(serverPublicKey, clientPrivateKey);
         SerializedSecretKey clientSideKey = x25519Controller.getSharedKey(mobileSpec);
-        System.out.println("The key that is generated on client side is ["+clientSideKey.getKey());
 
-        Assertions.assertEquals(serverSideKey.getKey(),clientSideKey.getKey());
+        Assertions.assertTrue(serverSideKey.getKey().equals(clientSideKey.getKey()), "Both peers derived the same key");
     }
 
 
@@ -108,7 +104,6 @@ class X25519ControllerTest {
         SecretKeySpec spec = new SecretKeySpec(peerPublicKey, testPrivateKey);
         SerializedSecretKey serializedSecretKey = x25519Controller.getSharedKey(spec);
         byte [] secretKey = Base64.getDecoder().decode(serializedSecretKey.getKey());
-        System.out.println("Secret Key " + Hex.toHexString(secretKey));
         Assertions.assertEquals(Hex.toHexString(secretKey) ,"4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
     }
 }

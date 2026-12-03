@@ -1,54 +1,49 @@
 plugins {
-	id 'org.springframework.boot' version '2.2.3.RELEASE'
-	id 'io.spring.dependency-management' version '1.0.8.RELEASE'
-	id 'java'
+    id 'java'
+    id 'org.springframework.boot' version '4.2.0'
 }
 
 group = 'io.yaazhi'
-//version = '0.1.1-SNAPSHOT'
-sourceCompatibility = '1.8'
 
-configurations {
-	developmentOnly
-	runtimeClasspath {
-		extendsFrom developmentOnly
-	}
-	compileOnly {
-		extendsFrom annotationProcessor
-	}
-	bcprov
-}
-
-jar {
-    archiveBaseName = 'forwardsecrecy'
-    archiveVersion =  '0.1.2'
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(27)
+    }
 }
 
 repositories {
-	mavenCentral()
+    mavenCentral()
 }
 
+def springBootBom = org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
+
 dependencies {
-	implementation 'org.springframework.boot:spring-boot-starter'
-	implementation 'org.springframework.boot:spring-boot-starter-web'
-	implementation 'io.springfox:springfox-swagger2:2.9.2'
-	implementation 'io.springfox:springfox-swagger-ui:2.9.2'
-	implementation 'org.springframework.boot:spring-boot-starter-actuator'
-	implementation 'io.micrometer:micrometer-registry-prometheus'
-	
-	runtimeOnly group: 'org.bouncycastle', name: 'bcprov-jdk15on', version: '1.64'
-	developmentOnly 'org.springframework.boot:spring-boot-devtools'
-	annotationProcessor 'org.projectlombok:lombok'
-	
-	testImplementation('org.springframework.boot:spring-boot-starter-test') {
-		exclude group: 'org.junit.vintage', module: 'junit-vintage-engine'
-		implementation group: 'org.bouncycastle', name: 'bcprov-jdk15on', version: '1.64' 
-	}
-	testImplementation 'org.junit.jupiter:junit-jupiter-api:5.3.1'
-    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.3.1'
+    implementation platform(springBootBom)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+    implementation 'org.jspecify:jspecify'
+
+    developmentOnly platform(springBootBom)
+    developmentOnly 'org.springframework.boot:spring-boot-devtools'
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor platform(springBootBom)
+    annotationProcessor 'org.projectlombok:lombok'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+bootJar {
+    archiveFileName = 'forwardsecrecy.jar'
+}
+
+jar {
+    enabled = false
 }
 
 test {
-	useJUnitPlatform()
-	//testLogging.showStandardStreams = true
+    useJUnitPlatform()
 }

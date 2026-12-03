@@ -1,8 +1,8 @@
 package io.yaazhi.forwardsecrecy.controller;
 
-import io.swagger.annotations.ApiOperation;
-import io.swagger.annotations.ApiResponse;
-import io.swagger.annotations.ApiResponses;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.yaazhi.forwardsecrecy.dto.*;
 import io.yaazhi.forwardsecrecy.service.X25519Service;
 import io.yaazhi.forwardsecrecy.service.XCipherService;
@@ -44,11 +44,11 @@ public class X25519Controller {
     @Autowired
     private XCipherService cipherService;
 
-    @ApiOperation(value = "Generate a new ecc key pair")
+    @Operation(description = "Generate a new ecc key pair")
     @GetMapping(value="/generateKey", produces = "application/json")
-    @ApiResponses({ @ApiResponse(code = 200, message = " successfully created"),
-			@ApiResponse(code = 400, message = " Request body passed  is null or invalid"),
-			@ApiResponse(code = 500, message = " Error occurred") })
+    @ApiResponses({ @ApiResponse(responseCode = "200", description = " successfully created"),
+			@ApiResponse(responseCode = "400", description = " Request body passed  is null or invalid"),
+			@ApiResponse(responseCode = "500", description = " Error occurred") })
     public SerializedKeyPair generateKey() {
         try {
             log.info("Generate Key");
@@ -66,10 +66,10 @@ public class X25519Controller {
 
     }
 
-    @ApiOperation(value = "Generate the shared key for the given remote public key (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format). The keys can also be in plain hex encoded as in lib sodium. The api will auto detect the same")
+    @Operation(description = "Generate the shared key for the given remote public key (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format). The keys can also be in plain hex encoded as in lib sodium. The api will auto detect the same")
     @PostMapping(value = "/getSharedKey", consumes = "application/json", produces = "application/json")
-    @ApiResponses({ @ApiResponse(code = 200, message = " successfully derived the key"),
-            @ApiResponse(code = 500, message = " error occurred while deriving secret key") })
+    @ApiResponses({ @ApiResponse(responseCode = "200", description = " successfully derived the key"),
+            @ApiResponse(responseCode = "500", description = " error occurred while deriving secret key") })
     public SerializedSecretKey getSharedKey(@RequestBody final SecretKeySpec spec) {
         try {
             log.info("Generate Shared Secret");
@@ -88,10 +88,10 @@ public class X25519Controller {
 
     }
 
-    @ApiOperation(value = "Encrypt the data for the given key material (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format) , remote nonce (base64) and local nonce (base64). Send the input data as a string. Encryption assumes the given data is a string")
+    @Operation(description = "Encrypt the data for the given key material (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format) , remote nonce (base64) and local nonce (base64). Send the input data as a string. Encryption assumes the given data is a string")
     @PostMapping(value = "/encrypt", consumes = "application/json", produces = "application/json")
-    @ApiResponses({ @ApiResponse(code = 200, message = " successfully encrypted the data"),
-			@ApiResponse(code = 500, message = " error occurred while encrypting the given data") })
+    @ApiResponses({ @ApiResponse(responseCode = "200", description = " successfully encrypted the data"),
+			@ApiResponse(responseCode = "500", description = " error occurred while encrypting the given data") })
     public CipherResponse encrypt(@RequestBody final EncryptCipherParameter encryptCipherParam) {
         try {
             log.info("Encrypt complete data");
@@ -130,10 +130,10 @@ public class X25519Controller {
     }
     
     
-    @ApiOperation(value = "Decrypt the data for the given remote public key (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format) , remote nonce (base64) and local nonce (base64). The result is base64 encoded")
+    @Operation(description = "Decrypt the data for the given remote public key (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format) , remote nonce (base64) and local nonce (base64). The result is base64 encoded")
     @PostMapping(value = "/decrypt", consumes = "application/json", produces = "application/json")
-    @ApiResponses({ @ApiResponse(code = 200, message = " successfully encrypted the data"),
-			@ApiResponse(code = 500, message = " error occurred while encrypting the given data") })
+    @ApiResponses({ @ApiResponse(responseCode = "200", description = " successfully encrypted the data"),
+			@ApiResponse(responseCode = "500", description = " error occurred while encrypting the given data") })
     public CipherResponse decrypt(@RequestBody final DecryptCipherParameter decryptCipherParam) {
         try {
             log.info("Decrypt complete data");

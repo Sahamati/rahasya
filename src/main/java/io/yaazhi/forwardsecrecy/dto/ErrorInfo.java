@@ -1,6 +1,6 @@
 package io.yaazhi.forwardsecrecy.dto;
 
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import lombok.Data;
 import lombok.ToString;

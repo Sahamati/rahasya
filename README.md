@@ -12,16 +12,25 @@ __NOTE__: This project is moved from gsasikumar/forwardsecrecy as on 25/08/2021
 To contribute, simply make a pull request and add a brief description of your addition or change. For
 more details, check the [contribution guidelines](.github/CONTRIBUTING.md).
 
-## How to Run
-The image is pushed into docker hub. Thats the easiest to start
-https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags
+## Run the Java service
 
-1. docker pull gsasikumar/forwardsecrecy:V1.2
-2. docker run -p 8080:8080 gsasikumar/forwardsecrecy:V1.2
-3. Access the swagger as localhost port 8080. http://localhost:8080/swagger-ui.html
+Install JDK 27 and run the following from the repository root. The Gradle wrapper downloads the pinned Gradle distribution on first use.
 
-## How to build
-1. ./gradlew build
+```sh
+./gradlew build
+java -jar build/libs/forwardsecrecy.jar
+```
 
-## How to run docker
-1. docker run -p 8080:8080 gsasikumar/forwardsecrecy:V1.2
+Use `./gradlew test` to run the tests or `./gradlew bootRun` to start the service directly. The [Swagger UI](http://localhost:8080/swagger-ui.html) serves the [OpenAPI 3 document](http://localhost:8080/v3/api-docs).
+
+## Run with Docker
+
+Build the Java application first, then build and run the image.
+
+```sh
+./gradlew build
+docker build -t rahasya:local .
+docker run --rm -p 8080:8080 rahasya:local
+```
+
+The previously published `gsasikumar/forwardsecrecy:V1.2` image is listed on [Docker Hub](https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags).

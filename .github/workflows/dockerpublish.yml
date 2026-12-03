@@ -1,91 +1,71 @@
-name: Docker
+name: Java build and Docker release
 
 on:
   push:
-    # Publish `master` as Docker `latest` image.
     branches:
-      - master
-
-    # Publish `v1.2.3` tags as releases.
+      - main
+      - post-quant
     tags:
-      - v*
-
-  # Run tests for any PRs.
+      - 'v*'
   pull_request:
-
   release:
     types: [published]
 
-env:
-  # TODO: Change variable to your image's name.
-  IMAGE_NAME: forwardsecrecy
+permissions:
+  contents: read
 
 jobs:
-  # Run tests.
-  # See also https://docs.docker.com/docker-hub/builds/automated-testing/
-  test:
+  build:
     runs-on: ubuntu-latest
-
     steps:
-      - uses: actions/checkout@v2
-
-      - name: Cache Gradle packages
-        uses: actions/cache@v1
+      - uses: actions/checkout@v7
         with:
-          path: ~/.gradle/caches
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle') }}
-          restore-keys: ${{ runner.os }}-gradle
-      
-      - name: Run build tests
-        run: 
-          ./gradlew build
+          persist-credentials: false
+
+      - name: Set up Java 27
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '27'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build and test
+        run: ./gradlew --no-daemon build
+
       - name: Upload build artifact
-        uses: actions/upload-artifact@v1
+        uses: actions/upload-artifact@v7
         with:
           name: forwardsecrecy.jar
-          path: build/libs
-          
-  # Push image to GitHub Packages.
-  # See also https://docs.docker.com/docker-hub/builds/
-  push:
-    # Ensure test job passes before pushing image.
-    needs: test
+          path: build/libs/forwardsecrecy.jar
+          if-no-files-found: error
 
+  publish:
+    needs: build
+    if: github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' || github.event_name == 'release'
-
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/download-artifact@v1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
         with:
           name: forwardsecrecy.jar
           path: build/libs
-    
-      - name: Build image
-        run: docker build . --file Dockerfile --tag image
 
-      - name: Log into registry
-        #run: echo "${{ secrets.release_token_forwardsecrecy }}" | docker login docker.pkg.github.com -u ${{ github.actor }} --password-stdin  release_docker_hub
-        run: echo "${{ secrets.release_docker_hub }}" | docker login -u ${{ secrets.actor_docker_hub }} --password-stdin
+      - name: Build image
+        run: docker build --tag image .
+
+      - name: Log into Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.actor_docker_hub }}
+          DOCKERHUB_TOKEN: ${{ secrets.release_docker_hub }}
+        run: printf '%s\n' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
 
       - name: Push image
         run: |
-          IMAGE_ID=gsasikumar/$IMAGE_NAME
-          
-          # Change all uppercase to lowercase
-          IMAGE_ID=$(echo $IMAGE_ID | tr '[A-Z]' '[a-z]')
-
-          # Strip git ref prefix from version
-          VERSION=$(echo "${{ github.ref }}" | sed -e 's,.*/\(.*\),\1,')
-
-          # Strip "v" prefix from tag name
-          [[ "${{ github.ref }}" == "refs/tags/"* ]] && VERSION=$(echo $VERSION | sed -e 's/^v//')
-
-          # Use Docker `latest` tag convention
-          [ "$VERSION" == "master" ] && VERSION=latest
-
-          echo IMAGE_ID=$IMAGE_ID
-          echo VERSION=$VERSION
-
-          docker tag image $IMAGE_ID:$VERSION
-          docker push $IMAGE_ID:$VERSION
+          image="gsasikumar/forwardsecrecy:${GITHUB_REF_NAME#v}"
+          docker tag image "$image"
+          docker push "$image"
