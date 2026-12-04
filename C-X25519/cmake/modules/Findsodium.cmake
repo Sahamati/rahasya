@@ -212,13 +212,11 @@ endif()
 # common stuff
 
 # extract sodium version
-if (sodium_INCLUDE_DIR)
-    set(_VERSION_HEADER "${_INCLUDE_DIR}/sodium/version.h")
-    if (EXISTS _VERSION_HEADER)
-        file(READ "${_VERSION_HEADER}" _VERSION_HEADER_CONTENT)
-        string(REGEX REPLACE ".*#[ \t]*define[ \t]*SODIUM_VERSION_STRING[ \t]*\"([^\n]*)\".*" "\\1"
-            sodium_VERSION "${_VERSION_HEADER_CONTENT}")
-        set(sodium_VERSION "${sodium_VERSION}" PARENT_SCOPE)
+if (sodium_INCLUDE_DIR AND EXISTS "${sodium_INCLUDE_DIR}/sodium/version.h")
+    file(STRINGS "${sodium_INCLUDE_DIR}/sodium/version.h" _VERSION_LINE
+        REGEX "^[ 	]*#[ 	]*define[ 	]+SODIUM_VERSION_STRING[ 	]+")
+    if (_VERSION_LINE MATCHES "([0-9]+[.][0-9]+[.][0-9]+)")
+        set(sodium_VERSION "${CMAKE_MATCH_1}")
     endif()
 endif()
 
@@ -234,10 +232,11 @@ find_package_handle_standard_args(
         sodium_VERSION
 )
 
-if(sodium_FOUND)
-    set(sodium_LIBRARIES
-        optimized ${sodium_LIBRARY_RELEASE} debug ${sodium_LIBRARY_DEBUG})
+if(NOT sodium_FOUND)
+    return()
 endif()
+set(sodium_LIBRARIES
+    optimized ${sodium_LIBRARY_RELEASE} debug ${sodium_LIBRARY_DEBUG})
 
 # mark file paths as advanced
 mark_as_advanced(sodium_INCLUDE_DIR)

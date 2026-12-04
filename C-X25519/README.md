@@ -1,26 +1,62 @@
-# Rahasya C library
+# Rahasya C X25519 library
 
-[![Codacy Badge](https://app.codacy.com/project/badge/Grade/8d51e12ebfff45c1a212af0f38aaa0cc)](https://www.codacy.com/gh/Sahamati/rahasya/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=Sahamati/rahasya&amp;utm_campaign=Badge_Grade)
+This native library implements X25519 key agreement and session-key derivation. A C or C++ application can link it directly and perform these operations in process.
 
-The project aims to simplify the usage of ECC curve (curve25519) with Diffie-Hellman Key exchange.  
-The work is inline with the Account Aggregator Specification.
+## Build and test
 
-__NOTE__: This project is moved from gsasikumar/forwardsecrecy as on 25/08/2021
+Install CMake 3.13 or later, a compiler, and libsodium 1.0.19 or later with its development headers. Run the test script from the repository root.
 
-## Getting Involved / Contributing
+```sh
+sh C-X25519/test.sh
+```
 
-To contribute, simply make a pull request and add a brief description of your addition or change. For
-more details, check the [contribution guidelines](.github/CONTRIBUTING.md).
+The script builds `libX25519.a` and runs the CTest suite. The tests check the RFC 7748 shared-secret vector, the Java and Node v1 HKDF output, the existing C BLAKE2b output, and rejection of a low-order public key. The tests print no private keys or session keys.
 
-## Introduction
-This project is created as a static library. So use the test method executable to run.
+## Install and link
 
-## How to build
-Please ensure you are in the C-X25519 folder.
-1. cmake -Bbuild . 
-2. cd build && make && cd ..
+These commands install a static library, public header, and CMake package into a user-owned prefix. Pass `-DBUILD_SHARED_LIBS=ON` at configure time if you need a shared library.
 
-## How to run(test)
-Please ensure you are in the C-X25519 folder.
-1. sh test.sh
-2. ./x25519_test
+```sh
+cmake -S C-X25519 -B C-X25519/build/install \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+  -DCMAKE_INSTALL_PREFIX="$HOME/.local/rahasya"
+cmake --build C-X25519/build/install --config Release --target install
+```
+
+In the consuming project's `CMakeLists.txt`, find and link the installed target. Set `-DCMAKE_PREFIX_PATH="$HOME/.local/rahasya"` when configuring the consumer. The target supplies the header search path and links libsodium.
+
+```cmake
+find_package(Rahasya 0.1 CONFIG REQUIRED)
+add_executable(my_app main.c)
+target_link_libraries(my_app PRIVATE Rahasya::X25519)
+```
+
+For a minimal `main.c` that checks key generation, use:
+
+```c
+#include <X25519.h>
+
+int main(void)
+{
+    struct SerializedKey key;
+    if (x25519_generate_key_pair(&key) != 0) {
+        return 1;
+    }
+    /* Distribute only key.publickey. Keep key.privatekey local. */
+    sodium_memzero(&key, sizeof key);
+    return 0;
+}
+```
+
+## Choose the matching API
+
+| API | Use |
+| --- | --- |
+| `x25519_generate_key_pair` | Generate a key pair and return a status code. |
+| `x25519_shared_secret` | Compute the raw 32-byte X25519 secret. |
+| `x25519_derive_v1_session_key` | Derive the 32-byte Java and Node v1 session key using HKDF-SHA256. Provide the raw private and peer public keys and both decoded 32-byte nonce inputs. |
+| `get_shared_secret` | Keep interoperating with existing C peers that derive keys using the legacy salted BLAKE2b format. |
+
+The status-returning functions return `0` on success and `1` on failure. Check the return value before using the output. Outputs are cleared on failure when a buffer is provided. The header is `src/X25519.h`.
+
+Use the v1 derivation only for interoperability with existing v1 systems. For the native hybrid v2 library, see [Rahasya v2 for C](README-v2.md).

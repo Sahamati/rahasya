@@ -56,7 +56,8 @@ public class ECCController {
     @Autowired
     private CipherService cipherService;
 
-    @Operation(description = "Generate a new ecc key pair")
+    @Operation(deprecated = true, description = "Generate a new ecc key pair. " +
+            "For new integrations, use POST /crypto/v2/keys.")
     @GetMapping(value="/generateKey", produces = "application/json")
     @ApiResponses({ @ApiResponse(responseCode = "200", description = " successfully created"),
 			@ApiResponse(responseCode = "400", description = " Request body passed  is null or invalid"),
@@ -78,7 +79,8 @@ public class ECCController {
 
     }
 
-    @Operation(description = "Generate the shared key for the given remote public key (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format) ")
+    @Operation(deprecated = true, description = "Generate the shared key for the given remote public key (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format). " +
+            "Use POST /crypto/v2/encrypt instead of deriving a shared secret. The v2 envelope carries the encapsulation.")
     @PostMapping(value = "/getSharedKey", consumes = "application/json", produces = "application/json")
     @ApiResponses({ @ApiResponse(responseCode = "200", description = " successfully derived the key"),
             @ApiResponse(responseCode = "500", description = " error occured while deriving secret key") })
@@ -105,7 +107,8 @@ public class ECCController {
 
     }
 
-    @Operation(description = "Encrypt the data for the given key material (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format) , remote nonce (base64) and local nonce (base64). Send the input data as a string. Encryption assumes the given data is a string")
+    @Operation(deprecated = true, description = "Encrypt the data for the given key material (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format) , remote nonce (base64) and local nonce (base64). Send the input data as a string. Encryption assumes the given data is a string. " +
+            "For new integrations, use POST /crypto/v2/encrypt.")
     @PostMapping(value = "/encrypt", consumes = "application/json", produces = "application/json")
     @ApiResponses({ @ApiResponse(responseCode = "200", description = " successfully encrypted the data"),
 			@ApiResponse(responseCode = "500", description = " error occured while encrypting the given data") })
@@ -146,7 +149,8 @@ public class ECCController {
     }
     
     
-    @Operation(description = "Decrypt the data for the given remote public key (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format) , remote nonce (base64) and local nonce (base64). The result is base64 encoded")
+    @Operation(deprecated = true, description = "Decrypt the data for the given remote public key (other party in X509encoded Spec) and our private key (our private key encoded in PKCS#8 format) , remote nonce (base64) and local nonce (base64). The result is base64 encoded. " +
+            "Use POST /crypto/v2/decrypt for v2 envelopes.")
     @PostMapping(value = "/decrypt", consumes = "application/json", produces = "application/json")
     @ApiResponses({ @ApiResponse(responseCode = "200", description = " successfully encrypted the data"),
 			@ApiResponse(responseCode = "500", description = " error occured while encrypting the given data") })

@@ -1,2 +1,7 @@
-#!/bin/bash
-gcc test.c -Llib -lsodium -Iinclude -lX25519 -Lbuild/lib/ -o x25519_test
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")"
+cmake -S . -B build -DBUILD_TESTING=ON
+cmake --build build --config Release
+(cd build && ctest -C Release --output-on-failure)

@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 
@@ -82,8 +83,13 @@ class ForwardSecrecyApplicationTests {
         try (var client = HttpClient.newHttpClient()) {
             JsonNode docs = request(client, "/v3/api-docs", null);
             assertTrue(docs.required("openapi").asString().startsWith("3."));
-            assertTrue(docs.required("paths").has("/ecc/v1/encrypt"));
-            assertTrue(docs.required("paths").has("/x25519/v1/encrypt"));
+            JsonNode paths = docs.required("paths");
+            for (String prefix : new String[]{"/ecc/v1", "/x25519/v1"}) {
+                assertTrue(paths.required(prefix + "/generateKey").required("get").required("deprecated").asBoolean());
+                for (String operation : new String[]{"/getSharedKey", "/encrypt", "/decrypt"}) {
+                    assertTrue(paths.required(prefix + operation).required("post").required("deprecated").asBoolean());
+                }
+            }
         }
     }
 
@@ -96,6 +102,14 @@ class ForwardSecrecyApplicationTests {
         }
         var response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode(), path);
+        var deprecation = response.headers().firstValue("Deprecation");
+        if (path.startsWith("/ecc/v1/") || path.startsWith("/x25519/v1/")) {
+            long timestamp = Instant.parse("2026-12-04T00:00:00Z").getEpochSecond();
+            assertEquals("@" + timestamp, deprecation.orElseThrow(), path);
+            assertTrue(response.headers().firstValue("Sunset").isEmpty());
+        } else {
+            assertTrue(deprecation.isEmpty(), path);
+        }
         return json.readTree(response.body());
     }
 }
