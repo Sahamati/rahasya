@@ -1,22 +1,32 @@
 #include "RahasyaV2.h"
 
+#include <openssl/digest.h>
 #include <openssl/hpke.h>
 #include <openssl/rand.h>
 #include <sodium.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef EVP_HPKE_HKDF_SHA512
+#error "Rahasya v2 requires BoringSSL with HKDF-SHA512 for HPKE. See C-X25519/README-v2.md."
+#endif
+
 typedef struct {
     const char *id;
     const EVP_HPKE_KEM *(*kem)(void);
+    const EVP_HPKE_KDF *(*kdf)(void);
+    const EVP_MD *(*kid_digest)(void);
     size_t public_key_len;
     size_t enc_len;
+    bool decrypt_only;
 } Suite;
 
 static const Suite suites[] = {
-    { RAHASYA_V2_SUITE_XWING, EVP_hpke_xwing, 1216, 1120 },
-    { RAHASYA_V2_SUITE_X25519, EVP_hpke_x25519_hkdf_sha256, 32, 32 }
+    { RAHASYA_V2_SUITE_MLKEM1024, EVP_hpke_mlkem1024, EVP_hpke_hkdf_sha512, EVP_sha512, 1568, 1568, false },
+    { RAHASYA_V2_SUITE_XWING, EVP_hpke_xwing, EVP_hpke_hkdf_sha256, EVP_sha256, 1216, 1120, false },
+    { RAHASYA_V2_SUITE_X25519, EVP_hpke_x25519_hkdf_sha256, EVP_hpke_hkdf_sha256, EVP_sha256, 32, 32, true }
 };
 
 static const unsigned char info[] = "Rahasya/crypto/v2";
@@ -24,7 +34,7 @@ static const unsigned char info[] = "Rahasya/crypto/v2";
 struct RahasyaV2Key {
     const Suite *suite;
     EVP_HPKE_KEY *key;
-    char kid[44];
+    char kid[RAHASYA_V2_MAX_KID_SIZE];
 };
 
 static int identifier(const char *text)
@@ -63,16 +73,20 @@ static int valid_context(const RahasyaV2Context *context)
         && identifier(context->audience) && identifier(context->purpose);
 }
 
-static void key_id(const Suite *suite, const unsigned char *public_key, char kid[44])
+static int key_id(const Suite *suite, const unsigned char *public_key, char kid[RAHASYA_V2_MAX_KID_SIZE])
 {
-    unsigned char digest[crypto_hash_sha256_BYTES];
-    crypto_hash_sha256_state hash;
-    crypto_hash_sha256_init(&hash);
-    crypto_hash_sha256_update(&hash, (const unsigned char *) suite->id, strlen(suite->id));
-    crypto_hash_sha256_update(&hash, (const unsigned char *) "\n", 1);
-    crypto_hash_sha256_update(&hash, public_key, suite->public_key_len);
-    crypto_hash_sha256_final(&hash, digest);
-    sodium_bin2base64(kid, 44, digest, sizeof digest, sodium_base64_VARIANT_URLSAFE_NO_PADDING);
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int digest_len;
+    EVP_MD_CTX hash;
+    EVP_MD_CTX_init(&hash);
+    int ok = EVP_DigestInit_ex(&hash, suite->kid_digest(), NULL)
+        && EVP_DigestUpdate(&hash, suite->id, strlen(suite->id))
+        && EVP_DigestUpdate(&hash, "\n", 1)
+        && EVP_DigestUpdate(&hash, public_key, suite->public_key_len)
+        && EVP_DigestFinal_ex(&hash, digest, &digest_len);
+    EVP_MD_CTX_cleanup(&hash);
+    return ok && sodium_bin2base64(kid, RAHASYA_V2_MAX_KID_SIZE, digest, digest_len,
+        sodium_base64_VARIANT_URLSAFE_NO_PADDING) != NULL;
 }
 
 RahasyaV2Key *rahasya_v2_key_generate(const char *id)
@@ -91,11 +105,10 @@ RahasyaV2Key *rahasya_v2_key_generate(const char *id)
     size_t len;
     if (key->key == NULL || !EVP_HPKE_KEY_generate(key->key, suite->kem())
         || !EVP_HPKE_KEY_public_key(key->key, public_key, &len, sizeof public_key)
-        || len != suite->public_key_len) {
+        || len != suite->public_key_len || !key_id(suite, public_key, key->kid)) {
         rahasya_v2_key_free(key);
         return NULL;
     }
-    key_id(suite, public_key, key->kid);
     return key;
 }
 
@@ -110,7 +123,7 @@ void rahasya_v2_key_free(RahasyaV2Key *key)
 }
 
 int rahasya_v2_key_public(const RahasyaV2Key *key, unsigned char *public_key,
-                          size_t capacity, size_t *public_key_len, char kid[44])
+                          size_t capacity, size_t *public_key_len, char *kid, size_t kid_capacity)
 {
     if (public_key_len == NULL) {
         return 1;
@@ -119,12 +132,16 @@ int rahasya_v2_key_public(const RahasyaV2Key *key, unsigned char *public_key,
     if (key == NULL || public_key == NULL || kid == NULL || capacity < key->suite->public_key_len) {
         return 1;
     }
+    size_t kid_size = strlen(key->kid) + 1;
+    if (kid_capacity < kid_size) {
+        return 1;
+    }
     size_t len;
     if (!EVP_HPKE_KEY_public_key(key->key, public_key, &len, capacity) || len != key->suite->public_key_len) {
         return 1;
     }
     *public_key_len = len;
-    memcpy(kid, key->kid, sizeof key->kid);
+    memcpy(kid, key->kid, kid_size);
     return 0;
 }
 
@@ -161,7 +178,7 @@ int rahasya_v2_seal(const char *id, const unsigned char *public_key, size_t publ
     }
     *ciphertext_len = 0;
     const Suite *suite = find_suite(id);
-    if (suite == NULL || !valid_context(context) || public_key == NULL
+    if (suite == NULL || suite->decrypt_only || !valid_context(context) || public_key == NULL
         || public_key_len != suite->public_key_len || envelope == NULL || ciphertext == NULL
         || (plaintext == NULL && plaintext_len != 0) || plaintext_len > RAHASYA_V2_MAX_PLAINTEXT
         || capacity < plaintext_len + RAHASYA_V2_TAG_SIZE || sodium_init() < 0) {
@@ -174,8 +191,7 @@ int rahasya_v2_seal(const char *id, const unsigned char *public_key, size_t publ
     strcpy(result.transaction, context->transaction);
     strcpy(result.audience, context->audience);
     strcpy(result.purpose, context->purpose);
-    key_id(suite, public_key, result.kid);
-    if (!message_id(result.message_id)) {
+    if (!key_id(suite, public_key, result.kid) || !message_id(result.message_id)) {
         return 1;
     }
 
@@ -185,7 +201,7 @@ int rahasya_v2_seal(const char *id, const unsigned char *public_key, size_t publ
     EVP_HPKE_CTX hpke;
     EVP_HPKE_CTX_zero(&hpke);
     int ok = EVP_HPKE_CTX_setup_sender(&hpke, result.enc, &result.enc_len, sizeof result.enc,
-            suite->kem(), EVP_hpke_hkdf_sha256(), EVP_hpke_aes_256_gcm(),
+            suite->kem(), suite->kdf(), EVP_hpke_aes_256_gcm(),
             public_key, public_key_len, info, sizeof info - 1)
         && result.enc_len == suite->enc_len
         && EVP_HPKE_CTX_seal(&hpke, ciphertext, &sealed_len, capacity,
@@ -230,7 +246,7 @@ int rahasya_v2_open(const RahasyaV2Key *key, const RahasyaV2Context *expected,
     size_t opened_len;
     EVP_HPKE_CTX hpke;
     EVP_HPKE_CTX_zero(&hpke);
-    int ok = EVP_HPKE_CTX_setup_recipient(&hpke, key->key, EVP_hpke_hkdf_sha256(), EVP_hpke_aes_256_gcm(),
+    int ok = EVP_HPKE_CTX_setup_recipient(&hpke, key->key, key->suite->kdf(), EVP_hpke_aes_256_gcm(),
             envelope->enc, envelope->enc_len, info, sizeof info - 1)
         && EVP_HPKE_CTX_open(&hpke, scratch, &opened_len, ciphertext_len, ciphertext, ciphertext_len, data, data_len)
         && opened_len == ciphertext_len - RAHASYA_V2_TAG_SIZE;

@@ -24,7 +24,6 @@ SOFTWARE.
 
 'use strict';
 
-const assert = require('node:assert/strict');
 const { createPrivateKey, createPublicKey, diffieHellman, hkdfSync } = require('node:crypto');
 
 const KEY_BYTES = 32;
@@ -32,6 +31,10 @@ const NONCE_BYTES = 32;
 const V1_SALT_BYTES = 20;
 
 function decodeFixedSize(value, encoding, length) {
+  const encodedLength = encoding === 'hex' ? length * 2 : Math.ceil(length / 3) * 4;
+  if (typeof value !== 'string' || value.length !== encodedLength) {
+    throw new TypeError(`Expected canonical ${encoding} encoding of ${length} bytes`);
+  }
   const bytes = Buffer.from(value, encoding);
   if (bytes.length !== length || bytes.toString(encoding) !== value) {
     throw new TypeError(`Expected canonical ${encoding} encoding of ${length} bytes`);
@@ -39,7 +42,24 @@ function decodeFixedSize(value, encoding, length) {
   return bytes;
 }
 
+function x25519SharedSecret(privateKeyHex, publicKeyHex) {
+  const privateKey = createPrivateKey({
+    key: decodeFixedSize(privateKeyHex, 'hex', KEY_BYTES),
+    format: 'raw-private',
+    asymmetricKeyType: 'x25519',
+  });
+  const publicKey = createPublicKey({
+    key: decodeFixedSize(publicKeyHex, 'hex', KEY_BYTES),
+    format: 'raw-public',
+    asymmetricKeyType: 'x25519',
+  });
+  return diffieHellman({ privateKey, publicKey });
+}
+
 function deriveV1SessionKey(sharedSecret, localNonce, remoteNonce) {
+  if (!(sharedSecret instanceof Uint8Array) || sharedSecret.length !== KEY_BYTES) {
+    throw new TypeError('Expected 32 bytes of X25519 shared secret');
+  }
   const first = decodeFixedSize(localNonce, 'base64', NONCE_BYTES);
   const second = decodeFixedSize(remoteNonce, 'base64', NONCE_BYTES);
   const salt = Buffer.alloc(V1_SALT_BYTES);
@@ -49,27 +69,4 @@ function deriveV1SessionKey(sharedSecret, localNonce, remoteNonce) {
   return Buffer.from(hkdfSync('sha256', sharedSecret, salt, '', KEY_BYTES));
 }
 
-// RFC 7748 section 6.1 keys and the existing Rahasya v1 nonce fixture.
-const privateKey = createPrivateKey({
-  key: decodeFixedSize('77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a', 'hex', KEY_BYTES),
-  format: 'raw-private',
-  asymmetricKeyType: 'x25519',
-});
-const publicKey = createPublicKey({
-  key: decodeFixedSize('de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f', 'hex', KEY_BYTES),
-  format: 'raw-public',
-  asymmetricKeyType: 'x25519',
-});
-
-const sharedSecret = diffieHellman({ privateKey, publicKey });
-const sessionKey = deriveV1SessionKey(
-  sharedSecret,
-  '2OZz6xYAnS6a83WcOZFLQH/0YVcl1vWE+zespfGAWFo=',
-  'WY9hFnr4WLFd9mVvItMIdBjFygVDpPpoi/BZ3Z3lBfY=',
-);
-assert.equal(sharedSecret.toString('hex'), '4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742');
-assert.equal(sessionKey.toString('hex'), '3b434ed3f93ce5ef1115a89955a50c0fa3ef09f449a842fed3bf81c2939f4261');
-
-// Output is limited to fixed public test vectors.
-console.log(`Secret Key in hex format: ${sharedSecret.toString('hex')}`);
-console.log(`Shared session key in hex: ${sessionKey.toString('hex')}`);
+module.exports = { x25519SharedSecret, deriveV1SessionKey };

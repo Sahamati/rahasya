@@ -7,13 +7,15 @@
 extern "C" {
 #endif
 
+#define RAHASYA_V2_SUITE_MLKEM1024 "rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2"
 #define RAHASYA_V2_SUITE_XWING "rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1"
 #define RAHASYA_V2_SUITE_X25519 "rahasya-hpke-x25519-hkdf-sha256-aes256gcm-1"
 
 enum {
     RAHASYA_V2_IDENTIFIER_SIZE = 129,
-    RAHASYA_V2_MAX_PUBLIC_KEY = 1216,
-    RAHASYA_V2_MAX_ENCAPSULATION = 1120,
+    RAHASYA_V2_MAX_KID_SIZE = 87,
+    RAHASYA_V2_MAX_PUBLIC_KEY = 1568,
+    RAHASYA_V2_MAX_ENCAPSULATION = 1568,
     RAHASYA_V2_MAX_PLAINTEXT = 1024 * 1024,
     RAHASYA_V2_TAG_SIZE = 16
 };
@@ -42,11 +44,11 @@ typedef struct {
 RahasyaV2Key *rahasya_v2_key_generate(const char *suite);
 void rahasya_v2_key_free(RahasyaV2Key *key);
 
-/* Return 0 on success and 1 on error. kid must have space for 44 bytes. */
+/* Return 0 on success and 1 on error. RAHASYA_V2_MAX_KID_SIZE fits all suites, including NUL. */
 int rahasya_v2_key_public(const RahasyaV2Key *key, unsigned char *public_key,
-                          size_t capacity, size_t *public_key_len, char kid[44]);
+                          size_t capacity, size_t *public_key_len, char *kid, size_t kid_capacity);
 
-/* The recipient public key and suite must come from an authenticated descriptor. */
+/* Seal with ML-KEM-1024 or X-Wing using an authenticated descriptor. X25519 is open-only. */
 int rahasya_v2_seal(const char *suite, const unsigned char *public_key, size_t public_key_len,
                     const RahasyaV2Context *context, const unsigned char *plaintext,
                     size_t plaintext_len, RahasyaV2Envelope *envelope,

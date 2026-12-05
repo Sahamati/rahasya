@@ -2,6 +2,7 @@ package io.yaazhi.forwardsecrecy.v2;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static java.nio.charset.StandardCharsets.US_ASCII;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -30,17 +31,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1", "rahasya.crypto.v2.enabled=true",
         "rahasya.crypto.v2.token=" + CryptoV2Test.TOKEN,
-        "rahasya.crypto.v2.policy.partners[recipient-b].encrypt[0]=" + CryptoV2Test.CLASSICAL,
         "rahasya.crypto.v2.policy.partners[recipient-b].decrypt[0]=" + CryptoV2Test.CLASSICAL,
         "rahasya.crypto.v2.policy.partners[recipient-c].encrypt[0]=" + CryptoV2Test.HYBRID,
-        "rahasya.crypto.v2.policy.partners[recipient-c].encrypt[1]=" + CryptoV2Test.CLASSICAL,
         "rahasya.crypto.v2.policy.partners[recipient-c].decrypt[0]=" + CryptoV2Test.HYBRID,
         "rahasya.crypto.v2.policy.partners[recipient-c].decrypt[1]=" + CryptoV2Test.CLASSICAL
 })
 class CryptoV2Test {
     static final String HYBRID = "rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1";
     static final String CLASSICAL = "rahasya-hpke-x25519-hkdf-sha256-aes256gcm-1";
-    private static final String SUITE = HpkeSuite.XWING.id();
+    private static final String SUITE = HpkeSuite.ML_KEM_1024.id();
     static final String TOKEN = "test-only-abcdefghijklmnopqrstuvwxyz-0123456789";
     private static final JsonMapper JSON = new JsonMapper();
     private static final String PLAINTEXT = "AAECAw";
@@ -57,7 +56,10 @@ class CryptoV2Test {
             JsonNode key = request(client, "keys", JSON.writeValueAsString(
                     new HybridEncryption.KeyRequest(SUITE, CONTEXT.audience(), null, null)), true, 201);
             String kid = key.required("kid").asString();
-            assertEquals(1216, Base64.getUrlDecoder().decode(key.required("publicKey").asString()).length);
+            assertEquals(86, kid.length());
+            assertEquals(1568, Base64.getUrlDecoder().decode(key.required("publicKey").asString()).length);
+            request(client, "keys", JSON.writeValueAsString(
+                    new HybridEncryption.KeyRequest(HYBRID, CONTEXT.audience(), null, null)), true, 400);
             assertEquals(key, request(client, "keys/" + kid, null, true, 200));
             String body = JSON.writeValueAsString(new HybridEncryption.EncryptRequest(SUITE, kid, CONTEXT, PLAINTEXT));
             JsonNode first = request(client, "encrypt", body, true, 200);
@@ -66,7 +68,7 @@ class CryptoV2Test {
             assertEquals(kid, second.required("header").required("kid").asString());
             assertNotEquals(first.required("enc"), second.required("enc"));
             assertNotEquals(first.required("ciphertext"), second.required("ciphertext"));
-            assertEquals(1120, Base64.getUrlDecoder().decode(first.required("enc").asString()).length);
+            assertEquals(1568, Base64.getUrlDecoder().decode(first.required("enc").asString()).length);
             for (JsonNode envelope : new JsonNode[]{first, second}) {
                 assertTrue(PLAINTEXT.equals(request(client, "decrypt", openBody(envelope, CONTEXT), true, 200)
                         .required("plaintext").asString()));
@@ -112,17 +114,16 @@ class CryptoV2Test {
                     HYBRID, "recipient-c", null, null)), true, 201);
             var legacy = new HybridEncryption.Context("txn-1", "recipient-b", "response");
             var upgraded = new HybridEncryption.Context("txn-2", "recipient-c", "response");
-            var legacyEnvelope = request(client, "encrypt", JSON.writeValueAsString(Map.of(
-                    "context", legacy, "plaintext", PLAINTEXT)), true, 200);
-            assertEquals(CLASSICAL, legacyEnvelope.required("header").required("suite").asString());
-            assertTrue(PLAINTEXT.equals(request(client, "decrypt", openBody(legacyEnvelope, legacy), true, 200)
-                    .required("plaintext").asString()));
+            request(client, "encrypt", JSON.writeValueAsString(Map.of(
+                    "context", legacy, "plaintext", PLAINTEXT)), true, 409);
             var upgradedEnvelope = request(client, "encrypt", JSON.writeValueAsString(Map.of(
                     "context", upgraded, "plaintext", PLAINTEXT)), true, 200);
             assertEquals(HYBRID, upgradedEnvelope.required("header").required("suite").asString());
-            var explicitlyClassical = request(client, "encrypt", JSON.writeValueAsString(Map.of(
-                    "context", upgraded, "plaintext", PLAINTEXT, "suite", CLASSICAL)), true, 200);
-            assertEquals(CLASSICAL, explicitlyClassical.required("header").required("suite").asString());
+            request(client, "encrypt", JSON.writeValueAsString(Map.of(
+                    "context", upgraded, "plaintext", PLAINTEXT, "suite", CLASSICAL)), true, 409);
+            var details = request(client, "capabilities", null, true, 200).required("suiteDetails");
+            assertEquals(CLASSICAL, details.get(2).required("suite").asString());
+            assertTrue(details.get(2).required("decryptOnly").asBoolean());
             request(client, "encrypt", JSON.writeValueAsString(Map.of(
                     "context", legacy, "plaintext", PLAINTEXT, "suite", HYBRID)), true, 409);
         }
@@ -130,21 +131,34 @@ class CryptoV2Test {
 
     @Test
     @ExtendWith(OutputCaptureExtension.class)
-    void opensPermittedDecryptOnlyEnvelopesAndBlocksNewWrites(CapturedOutput output) {
+    void opensPermittedDecryptOnlyEnvelopesAndBlocksNewWrites(CapturedOutput output) throws Exception {
         Clock clock = Clock.fixed(Instant.parse("2026-12-04T00:00:00Z"), ZoneOffset.UTC);
         var receiver = new HybridEncryption(clock, new SuitePolicy(new SuitePolicy.Settings(
                 new SuitePolicy.Rules(List.of(), List.of(CLASSICAL)), null)));
-        var sender = new HybridEncryption(clock, new SuitePolicy(new SuitePolicy.Settings(
-                new SuitePolicy.Rules(List.of(CLASSICAL), List.of()), null)));
         var owned = receiver.createKey(new HybridEncryption.KeyRequest(CLASSICAL, CONTEXT.audience(), null, null));
-        sender.createKey(new HybridEncryption.KeyRequest(CLASSICAL, owned.audience(), owned.publicKey(), owned.expiresAt()));
-        var request = new HybridEncryption.EncryptRequest(null, null, CONTEXT, PLAINTEXT);
-        var envelope = sender.encrypt(request);
+        var decode = Base64.getUrlDecoder();
+        var encode = Base64.getUrlEncoder().withoutPadding();
+        var hpke = HpkeSuite.X25519.newContextFactory();
+        var sender = hpke.setupBaseS(hpke.deserializePublicKey(decode.decode(owned.publicKey())),
+                "Rahasya/crypto/v2".getBytes(US_ASCII));
+        var header = new HybridEncryption.ProtectedHeader(2, CLASSICAL, owned.kid(), CONTEXT, "fixture-message");
+        byte[] aad = String.join("\n", "2", CLASSICAL, owned.kid(), CONTEXT.transaction(), CONTEXT.audience(),
+                CONTEXT.purpose(), header.messageId()).getBytes(US_ASCII);
+        var envelope = new HybridEncryption.Envelope(header, encode.encodeToString(sender.getEncapsulation()),
+                encode.encodeToString(sender.seal(aad, decode.decode(PLAINTEXT))));
         assertTrue(PLAINTEXT.equals(receiver.decrypt(new HybridEncryption.DecryptRequest(envelope, CONTEXT)).plaintext()));
-        var error = assertThrows(ResponseStatusException.class, () -> receiver.encrypt(request));
+        var error = assertThrows(ResponseStatusException.class, () -> receiver.encrypt(
+                new HybridEncryption.EncryptRequest(null, owned.kid(), CONTEXT, PLAINTEXT)));
         assertEquals(409, error.getStatusCode().value());
         assertTrue(output.getAll().contains("used suite " + CLASSICAL + " for decrypt-only"));
-        assertTrue(output.getAll().contains("used suite " + CLASSICAL + " for classical compatibility encryption"));
+    }
+
+    @Test
+    void rejectsStandaloneX25519InEncryptionPolicy() {
+        var rules = new SuitePolicy.Rules(List.of(CLASSICAL), List.of(CLASSICAL));
+        assertThrows(IllegalStateException.class, () -> new SuitePolicy(new SuitePolicy.Settings(rules, null)));
+        assertThrows(IllegalStateException.class, () -> new SuitePolicy(
+                new SuitePolicy.Settings(null, Map.of(CONTEXT.audience(), rules))));
     }
 
     private static String openBody(JsonNode envelope, HybridEncryption.Context expected) {

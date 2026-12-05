@@ -12,7 +12,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 final class SuitePolicy {
     private static final Logger LOG = LoggerFactory.getLogger(SuitePolicy.class);
-    private static final Rules DEFAULT_RULES = new Rules(List.of(HpkeSuite.XWING.id()), List.of(HpkeSuite.XWING.id()));
+    private static final Rules DEFAULT_RULES = new Rules(List.of(HpkeSuite.ML_KEM_1024.id()), List.of(HpkeSuite.ML_KEM_1024.id()));
 
     private final Settings settings;
     private final Set<String> enabled = new HashSet<>();
@@ -36,6 +36,11 @@ final class SuitePolicy {
             }
             enabled.addAll(ids);
         }
+        for (String id : rules.encrypt()) {
+            if (HpkeSuite.lookup(id).decryptOnly()) {
+                throw new IllegalStateException("Rahasya v2 suite " + id + " is decrypt-only. Remove it from encrypt policy.");
+            }
+        }
     }
 
     Rules forAudience(String audience) {
@@ -52,8 +57,6 @@ final class SuitePolicy {
             message = "decrypt-only";
         } else if (sealing && !rules.encrypt().getFirst().equals(suite.id())) {
             message = "non-preferred encryption";
-        } else if (suite.equals(HpkeSuite.X25519)) {
-            message = sealing ? "classical compatibility encryption" : "classical compatibility decryption";
         }
         if (message != null && warned.add(suite.id() + "/" + message)) {
             LOG.warn("Rahasya v2 used suite {} for {}", suite.id(), message);

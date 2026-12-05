@@ -2,8 +2,7 @@
 
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/8d51e12ebfff45c1a212af0f38aaa0cc)](https://www.codacy.com/gh/Sahamati/rahasya/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=Sahamati/rahasya&amp;utm_campaign=Badge_Grade)
 
-The project aims to simplify the usage of ECC curve (curve25519) with Diffie-Hellman Key exchange.  
-The work is inline with the Account Aggregator Specification.
+Rahasya provides cryptographic key agreement and encryption for Account Aggregator integrations. Embed the [C/C++ library](C-X25519/README.md) or the [Node.js package](node/README.md), or run the Java REST service as a JAR or Docker container. The libraries and service use the same v2 envelope format. See the [native v2 guide](C-X25519/README-v2.md) for C/C++ build instructions.
 
 __NOTE__: This project is moved from gsasikumar/forwardsecrecy as on 25/08/2021
 
@@ -46,10 +45,16 @@ All operations under `/ecc/v1` and `/x25519/v1` are deprecated. They remain avai
 | `POST /encrypt` | Use `POST /crypto/v2/encrypt` and send the complete returned envelope to the recipient. |
 | `POST /decrypt` | Use `POST /crypto/v2/decrypt` for v2 envelopes. Route existing v1 ciphertext to its original v1 endpoint. |
 
-## Hybrid encryption v2 pilot
+## Post-quantum encryption v2 pilot
 
 The Java service exposes an opt-in single-shot HPKE API at `/crypto/v2`.
-The pilot suite `rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1` uses Bouncy Castle 1.87 with ML-KEM-768 and X25519 (`0x647a`), HKDF-SHA256 (`0x0001`), and AES-256-GCM (`0x0002`).
+The default suite `rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2` uses standalone ML-KEM-1024 (`0x0042`), HKDF-SHA512 (`0x0003`), and AES-256-GCM (`0x0002`). Java uses Bouncy Castle 1.87. The profile still has pilot status. A CNSA 2.0 compliance claim requires evaluating the actual protocol, cryptographic modules, authentication, and deployment.
+
+| Suite ID | Raw public key | Encapsulation |
+| --- | ---: | ---: |
+| `rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2` | 1,568 bytes | 1,568 bytes |
+| `rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1` | 1,216 bytes | 1,120 bytes |
+| `rahasya-hpke-x25519-hkdf-sha256-aes256gcm-1` | 32 bytes | 32 bytes |
 
 | Setting | What it controls |
 | --- | --- |
@@ -62,21 +67,23 @@ Use the token over a trusted channel. It grants pilot operator access to the ent
 
 | Endpoint | Request and result |
 | --- | --- |
-| `GET /crypto/v2/capabilities` | Lists enabled suites, per-suite formats and the maximum plaintext size. |
+| `GET /crypto/v2/capabilities` | Lists enabled suites, per-suite formats and `decryptOnly` restrictions, and the maximum plaintext size. |
 | `POST /crypto/v2/keys` | Send `suite` and `audience` to create a local recipient key. To register a peer’s authenticated descriptor for encryption, also send its `publicKey` and `expiresAt`. Verify the returned `kid` against that descriptor. |
 | `GET /crypto/v2/keys/{kid}` | Returns the unexpired public descriptor. |
 | `POST /crypto/v2/encrypt` | Send `context` and `plaintext`. The optional `kid` and `suite` constrain selection. Returns `header`, `enc` and `ciphertext`. |
 | `POST /crypto/v2/decrypt` | Send `envelope` and `expectedContext`. Returns `plaintext` after verifying the envelope with the local recipient key. |
 
-Both context objects have `transaction`, `audience` and `purpose` string fields. Use opaque identifiers of 1–128 ASCII characters matching `[A-Za-z0-9._-]+`. Obtain the expected values from trusted application state. Keep sensitive metadata out of the header. Binary fields are unpadded base64url. Plaintext is limited to 1 MiB. For X-Wing, the raw public key is 1,216 bytes and the encapsulation is 1,120 bytes. For classical X25519 HPKE, both are 32 bytes. The ciphertext includes the 16-byte authentication tag. Rahasya derives the GCM nonce internally, with a new encapsulation for every encryption call.
+Both context objects have `transaction`, `audience` and `purpose` string fields. Use opaque identifiers of 1–128 ASCII characters matching `[A-Za-z0-9._-]+`. Obtain the expected values from trusted application state. Keep sensitive metadata out of the header. Binary fields are unpadded base64url. Plaintext is limited to 1 MiB. The ciphertext includes the 16-byte authentication tag. Rahasya derives the GCM nonce internally, with a new encapsulation for every encryption call.
 
-For interoperability, HPKE uses Base mode with the ASCII `info` label `Rahasya/crypto/v2`. The associated data is the ASCII encoding of the decimal `header.version`, `header.suite`, `header.kid`, `header.context.transaction`, `header.context.audience`, `header.context.purpose` and `header.messageId`, in that order, with a single LF between fields and no trailing LF. `kid` is unpadded base64url of SHA-256 over the ASCII suite ID, one LF, and the raw public key bytes.
+For interoperability, HPKE uses Base mode with the ASCII `info` label `Rahasya/crypto/v2`. The associated data is the ASCII encoding of the decimal `header.version`, `header.suite`, `header.kid`, `header.context.transaction`, `header.context.audience`, `header.context.purpose` and `header.messageId`, in that order, with a single LF between fields and no trailing LF. To compute `kid`, hash the ASCII suite ID, one LF, and the raw public key bytes. Encode the full digest as unpadded base64url. The ML-KEM-1024 suite uses SHA-512 and produces an 86-character `kid`. X-Wing and standalone X25519 retain SHA-256 and produce 43-character identifiers.
 
 The pilot keeps up to 256 keys in memory. Local keys expire after one hour. Imported descriptors must expire within one hour. Restarting the service discards its keys, so route v2 calls to the same instance for the lifetime of a pilot key. This custody model does not establish secure erasure or recipient forward secrecy. Base mode relies on the application for sender authentication and replay prevention. Complete independent interoperability testing of the exact AES suite and a cryptographic review before production rollout. [HPKE](https://www.rfc-editor.org/rfc/rfc9180.html) · [IETF hybrid HPKE draft](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq-05)
 
 ### Partner migration
 
-The default policy permits only the hybrid pilot suite. To exchange v2 envelopes with an older partner, explicitly enable the RFC 9180 X25519 suite for that recipient's audience. It is a classical compatibility suite. The v1 API remains a separate integration path.
+The default policy permits only the ML-KEM-1024 pilot suite. Provision new ML-KEM-1024 recipient keys and distribute their descriptors before switching peers. Enable the existing X-Wing suite for partners that still use the ML-KEM-768 + X25519 hybrid. Enable standalone X25519 only in a recipient audience's `decrypt` policy. Decryption requires the matching recipient private key. For ciphertext produced by `/ecc/v1` or `/x25519/v1`, use the corresponding v1 decrypt endpoint with the original key and nonce inputs.
+
+The ML-KEM-1024 `pilot-2` suite replaces the earlier unpublished profiles. If you tested them, use the corresponding earlier build and its original recipient key to open those envelopes before switching. Register fresh recipient descriptors with the `pilot-2` suite ID and allow 86 characters for its `kid`.
 
 ```yaml
 rahasya:
@@ -84,18 +91,26 @@ rahasya:
     v2:
       policy:
         defaults:
-          encrypt: [rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1]
-          decrypt: [rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1]
+          encrypt: [rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2]
+          decrypt: [rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2]
         partners:
           partner-a:
-            encrypt: [rahasya-hpke-x25519-hkdf-sha256-aes256gcm-1]
-            decrypt: [rahasya-hpke-x25519-hkdf-sha256-aes256gcm-1]
+            encrypt: [rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1]
+            decrypt:
+              - rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1
+              - rahasya-hpke-x25519-hkdf-sha256-aes256gcm-1
 ```
 
 Partner entries replace both default lists. Omit a list or set it to `[]` to disable that operation for the entry. Use trusted configuration and register the partner's authenticated public key under the matching audience. Encryption uses the first permitted suite with a valid key, preferring the key with the latest expiry within that suite. An explicit `kid` or `suite` still has to satisfy policy. With no matching key, the API returns HTTP 409. An encryption or decryption failure never retries another suite.
 
-During migration, list both suites in the partner's encryption policy in preference order. To retire a suite for new encryption, remove it from the encryption list and keep it in the decryption list for the agreed retention window. Opening an envelope requires its exact suite and key to match. The policy uses the recipient audience for both operations. Sender authorization remains the application's responsibility.
+Remove standalone X25519 from all existing `encrypt` lists before upgrading. The service rejects that configuration at startup. For future suite migrations, order suites eligible for encryption by preference. To retire one, remove it from `encrypt` and retain it in `decrypt` for the agreed window. The policy uses the recipient audience for both operations. Sender authorization remains the application's responsibility.
 
-The service logs WARN on startup for enabled pilot and classical compatibility profiles. It also warns once per suite and use category per process for non-preferred encryption, classical compatibility use, or decrypt-only use. Warning lines contain the suite and operation category. The current pilot loads policy at startup and stores keys in memory. Retaining decryptability across policy restarts requires durable key custody before production rollout.
+The service logs WARN on startup for enabled pilot and classical compatibility profiles. It also warns once per suite and use category per process for non-preferred encryption or decrypt-only use. Warning lines contain the suite and operation category. The current pilot loads policy at startup and stores keys in memory. Retaining decryptability across policy restarts requires durable key custody before production rollout.
 
 Each registry entry pins a suite ID, encoding sizes and HPKE algorithms. A future profile such as HQC needs a provider implementation, a new immutable suite ID and interoperability validation. It can then be rolled out by audience using the same API and envelope fields.
+
+## Interoperability tests
+
+The [standalone test suite](tests/README.md) verifies C, Java and Node.js key agreement and v2 envelope compatibility.
+
+For ML-DSA-87 JWS and detached signatures, see [v2 signing and Docker setup](docs/signing-v2.md).

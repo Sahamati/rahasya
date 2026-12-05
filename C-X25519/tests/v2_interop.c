@@ -57,9 +57,9 @@ static int open_from_java(const char *suite)
     unsigned char public_key[RAHASYA_V2_MAX_PUBLIC_KEY], plaintext[sizeof fixture];
     unsigned char ciphertext[sizeof fixture + RAHASYA_V2_TAG_SIZE];
     size_t public_len, ciphertext_len, plaintext_len;
-    char kid[44];
+    char kid[RAHASYA_V2_MAX_KID_SIZE];
     int failed = 1;
-    if (rahasya_v2_key_public(key, public_key, sizeof public_key, &public_len, kid) == 0) {
+    if (rahasya_v2_key_public(key, public_key, sizeof public_key, &public_len, kid, sizeof kid) == 0) {
         write_hex(public_key, public_len);
         puts(kid);
         fflush(stdout);
@@ -89,10 +89,10 @@ static int test_suite(const char *suite)
     unsigned char public_key[RAHASYA_V2_MAX_PUBLIC_KEY];
     unsigned char ciphertext[sizeof fixture + RAHASYA_V2_TAG_SIZE];
     unsigned char plaintext[sizeof fixture];
-    char kid[44];
+    char kid[RAHASYA_V2_MAX_KID_SIZE];
     size_t public_len, ciphertext_len, plaintext_len;
     RahasyaV2Envelope envelope;
-    int failed = rahasya_v2_key_public(key, public_key, sizeof public_key, &public_len, kid)
+    int failed = rahasya_v2_key_public(key, public_key, sizeof public_key, &public_len, kid, sizeof kid)
         || rahasya_v2_seal(suite, public_key, public_len, &context, fixture, sizeof fixture,
             &envelope, ciphertext, sizeof ciphertext, &ciphertext_len)
         || strcmp(kid, envelope.kid) != 0
@@ -118,10 +118,43 @@ static int test_suite(const char *suite)
     return failed;
 }
 
+static int test_classical_seal_rejected(void)
+{
+    const char *suite = RAHASYA_V2_SUITE_X25519;
+    RahasyaV2Key *key = rahasya_v2_key_generate(suite);
+    unsigned char public_key[32], ciphertext[sizeof fixture + RAHASYA_V2_TAG_SIZE];
+    char kid[RAHASYA_V2_MAX_KID_SIZE];
+    size_t public_len, ciphertext_len = sizeof ciphertext;
+    RahasyaV2Envelope envelope;
+    int failed = rahasya_v2_key_public(key, public_key, sizeof public_key, &public_len, kid, sizeof kid)
+        || rahasya_v2_seal(suite, public_key, public_len, &context, fixture, sizeof fixture,
+            &envelope, ciphertext, sizeof ciphertext, &ciphertext_len) != 1
+        || ciphertext_len != 0;
+    rahasya_v2_key_free(key);
+    return failed;
+}
+
+static int test_long_kid_capacity(void)
+{
+    RahasyaV2Key *key = rahasya_v2_key_generate(RAHASYA_V2_SUITE_MLKEM1024);
+    unsigned char public_key[RAHASYA_V2_MAX_PUBLIC_KEY];
+    char kid[RAHASYA_V2_MAX_KID_SIZE] = "untouched";
+    size_t len = sizeof public_key;
+    int failed = key == NULL || rahasya_v2_key_public(key, public_key, sizeof public_key, &len,
+        kid, sizeof kid - 1) != 1 || len != 0 || strcmp(kid, "untouched") != 0;
+    if (!failed) {
+        failed = rahasya_v2_key_public(key, public_key, sizeof public_key, &len, kid, sizeof kid)
+            || strlen(kid) != 86;
+    }
+    rahasya_v2_key_free(key);
+    return failed;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "self-test") == 0) {
-        return test_suite(RAHASYA_V2_SUITE_XWING) || test_suite(RAHASYA_V2_SUITE_X25519);
+        return test_suite(RAHASYA_V2_SUITE_MLKEM1024)
+            || test_suite(RAHASYA_V2_SUITE_XWING) || test_classical_seal_rejected() || test_long_kid_capacity();
     }
     if (argc == 3 && strcmp(argv[1], "seal") == 0) {
         return seal_for_java(argv[2]);

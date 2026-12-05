@@ -74,7 +74,7 @@ final class HybridEncryption {
         } catch (IllegalArgumentException | IllegalStateException e) {
             throw invalidRequest();
         }
-        String kid = keyId(suite.id(), publicKey);
+        String kid = keyId(suite, publicKey);
         require(!keys.containsKey(kid));
         Instant expiresAt = pair == null ? request.expiresAt() : now.plus(KEY_LIFETIME);
         var descriptor = new KeyDescriptor(kid, suite.id(), suite.keyFormat(), request.audience(), encode(publicKey), expiresAt);
@@ -164,10 +164,10 @@ final class HybridEncryption {
                 context.transaction(), context.audience(), context.purpose(), header.messageId()).getBytes(US_ASCII);
     }
 
-    private static String keyId(String suite, byte[] publicKey) {
+    private static String keyId(HpkeSuite suite, byte[] publicKey) {
         try {
-            MessageDigest hash = MessageDigest.getInstance("SHA-256");
-            hash.update((suite + "\n").getBytes(US_ASCII));
+            MessageDigest hash = MessageDigest.getInstance(suite.kidDigest());
+            hash.update((suite.id() + "\n").getBytes(US_ASCII));
             return encode(hash.digest(publicKey));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);

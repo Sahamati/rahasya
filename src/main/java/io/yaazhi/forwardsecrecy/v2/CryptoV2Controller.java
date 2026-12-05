@@ -74,7 +74,8 @@ public class CryptoV2Controller {
         return new Capabilities(suites.stream().map(HpkeSuite::id).toList(),
                 suites.isEmpty() ? null : suites.getFirst().keyFormat(),
                 HybridEncryption.MAX_PAYLOAD,
-                suites.stream().map(suite -> new SuiteDetails(suite.id(), suite.keyFormat(), suite.encapsulationBytes())).toList());
+                suites.stream().map(suite -> new SuiteDetails(suite.id(), suite.keyFormat(),
+                        suite.encapsulationBytes(), suite.decryptOnly())).toList());
     }
 
     @PostMapping(path = "/keys", consumes = APPLICATION_JSON_VALUE)
@@ -125,5 +126,5 @@ public class CryptoV2Controller {
 
     public record Capabilities(List<String> suites, String keyFormat, int maxPayloadBytes,
                                List<SuiteDetails> suiteDetails) {}
-    public record SuiteDetails(String suite, String keyFormat, int encapsulationBytes) {}
+    public record SuiteDetails(String suite, String keyFormat, int encapsulationBytes, boolean decryptOnly) {}
 }

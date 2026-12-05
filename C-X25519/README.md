@@ -4,7 +4,7 @@ This native library implements X25519 key agreement and session-key derivation. 
 
 ## Build and test
 
-Install CMake 3.13 or later, a compiler, and libsodium 1.0.19 or later with its development headers. Run the test script from the repository root.
+Install CMake 3.13 or later, a compiler, and libsodium 1.0.22 or later with its development headers. Run the test script from the repository root.
 
 ```sh
 sh C-X25519/test.sh
@@ -26,7 +26,7 @@ cmake --build C-X25519/build/install --config Release --target install
 In the consuming project's `CMakeLists.txt`, find and link the installed target. Set `-DCMAKE_PREFIX_PATH="$HOME/.local/rahasya"` when configuring the consumer. The target supplies the header search path and links libsodium.
 
 ```cmake
-find_package(Rahasya 0.1 CONFIG REQUIRED)
+find_package(Rahasya 0.3 CONFIG REQUIRED)
 add_executable(my_app main.c)
 target_link_libraries(my_app PRIVATE Rahasya::X25519)
 ```

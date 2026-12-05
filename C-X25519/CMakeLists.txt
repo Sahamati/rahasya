@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 3.13)
-project(X25519 VERSION 0.1.0)
+project(X25519 VERSION 0.3.0)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake/modules")
+set(RAHASYA_SODIUM_MIN_VERSION 1.0.22)
 if(NOT TARGET sodium)
-    find_package(sodium 1.0.19 REQUIRED)
+    find_package(sodium ${RAHASYA_SODIUM_MIN_VERSION} REQUIRED)
 endif()
 
 option(BUILD_SHARED_LIBS "Build the Rahasya library as a shared library" OFF)
@@ -23,16 +24,16 @@ if(RAHASYA_BUILD_V2)
     if(NOT TARGET OpenSSL::Crypto)
         find_package(OpenSSL CONFIG REQUIRED)
     endif()
-    target_sources(project PRIVATE src/RahasyaV2.c)
+    target_sources(project PRIVATE src/RahasyaV2.c src/RahasyaSigning.c)
     target_link_libraries(project PRIVATE OpenSSL::Crypto)
-    install(FILES src/RahasyaV2.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/rahasya")
+    install(FILES src/RahasyaV2.h src/RahasyaSigning.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/rahasya")
 endif()
 set_target_properties(project PROPERTIES
     EXPORT_NAME X25519
     OUTPUT_NAME X25519
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
     VERSION "${PROJECT_VERSION}"
-    SOVERSION "${PROJECT_VERSION_MAJOR}"
+    SOVERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}"
     WINDOWS_EXPORT_ALL_SYMBOLS ON
 )
 
@@ -47,6 +48,9 @@ if(BUILD_TESTING)
         target_compile_features(rahasya_v2_interop PRIVATE c_std_99)
         target_link_libraries(rahasya_v2_interop PRIVATE project)
         add_test(NAME rahasya_v2_native COMMAND rahasya_v2_interop self-test)
+        add_executable(rahasya_signing_peer tests/signing_peer.c)
+        target_compile_features(rahasya_signing_peer PRIVATE c_std_99)
+        target_link_libraries(rahasya_signing_peer PRIVATE project)
     endif()
 endif()
 
