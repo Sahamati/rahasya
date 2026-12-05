@@ -22,7 +22,7 @@ curl --fail --silent --show-error --location --retry 3 --output "$work/$sodium_a
         | shasum -a 256 -c -
     tar -xzf "$sodium_archive"
     cd "libsodium-$sodium_version"
-    CFLAGS="-O2 -fPIC" ./configure --prefix="$work/sodium" --disable-shared --enable-static
+    CFLAGS="-O2" ./configure --prefix="$work/sodium" --disable-shared --enable-static --enable-pic
     make -j"$jobs"
     make install
 )
