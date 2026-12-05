@@ -21,3 +21,5 @@ The Node.js tests exercise the public package API and use an independent fixture
 Module-native tests stay in their normal directories so `ctest` and `./gradlew test` continue to work. Running Gradle on its own skips peers whose executable or script paths were not provided. The standalone runner supplies both and also runs C ↔ Node.js.
 
 Signing tests open Node-provisioned files in Java, C, and Node. They cover compact JWS, detached signature exchange, and refusal to open keys with a mismatched purpose or key ID. The Java tests also exercise the signing HTTP routes through MockMvc.
+
+Set `RAHASYA_TEST_RUST=1` to build the C provider as a shared library and add the Rust crate to the suite. This runs Rust key agreement and envelope tests, exchanges ML-KEM-1024 and X-Wing envelopes with Java and Node, opens classical Node fixtures in Rust, and checks bidirectional signing interoperability with Java and Node. The signing tests use disposable keys in temporary directories. The CI matrix enables Rust and uses dependencies built on each native runner. The dependency sources and versions are recorded in `tests/build-native-deps.sh`.

@@ -32,7 +32,7 @@ class NativeV2InteropTest {
     private static final Base64.Decoder BASE64_DECODER = Base64.getUrlDecoder();
 
     static Stream<Arguments> sealingPeers() {
-        return Stream.of("C", "Node").flatMap(peer -> Stream.of(HpkeSuite.ML_KEM_1024, HpkeSuite.XWING)
+        return Stream.of("C", "Node", "Rust").flatMap(peer -> Stream.of(HpkeSuite.ML_KEM_1024, HpkeSuite.XWING)
                 .map(suite -> Arguments.of(peer, suite.id())));
     }
 
@@ -83,12 +83,11 @@ class NativeV2InteropTest {
     }
 
     private static Process peer(String implementation, String mode, String suite) throws IOException {
-        boolean isNode = implementation.equals("Node");
-        String variable = isNode ? "RAHASYA_NODE_V2_INTEROP" : "RAHASYA_C_V2_INTEROP";
+        String variable = "RAHASYA_" + implementation.toUpperCase(java.util.Locale.ROOT) + "_V2_INTEROP";
         String entry = System.getenv(variable);
         assumeTrue(entry != null && !entry.isBlank(), () -> "Set " + variable + " to enable this peer");
         var command = new ArrayList<String>();
-        if (isNode) {
+        if (implementation.equals("Node")) {
             command.add(System.getenv().getOrDefault("RAHASYA_NODE_EXECUTABLE", "node"));
         }
         command.addAll(List.of(entry, mode, suite));

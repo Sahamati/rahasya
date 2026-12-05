@@ -1,0 +1,47 @@
+# Rahasya for Rust
+
+Rahasya exposes the existing native crypto provider through a safe Rust API. The crate supports the same v1 X25519 key agreement and session derivation, v2 HPKE envelopes, and ML-DSA-87 signing as the C library. It uses the installed native implementation for encryption, signing, and wrapped-key loading. Envelope, public descriptor, public JWK, and detached signature types implement Serde with the Java and Node JSON field names.
+
+## Build
+
+Use Rust 1.96 and a matching-architecture Rahasya C 0.3 shared library. Build it with `RAHASYA_BUILD_V2=ON` and `BUILD_SHARED_LIBS=ON` from the [native v2 build guide](../C-X25519/README-v2.md). That build requires libsodium and the pinned, patched BoringSSL provider. When building shared Rahasya, use position-independent native dependencies.
+
+Set `RAHASYA_LIB_DIR` to the absolute path of the installed library directory when building. The runtime linker must also find that directory. For a development shell:
+
+```sh
+export RAHASYA_LIB_DIR=/absolute/path/to/rahasya/lib
+export LD_LIBRARY_PATH="$RAHASYA_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH="$RAHASYA_LIB_DIR${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+cargo test --locked --manifest-path rust/Cargo.toml
+```
+
+Use the architecture of your deployment for **both** Rust and the native dependencies. Linux x86-64 and ARM64 are covered by the GitHub Actions matrix. The crate also builds on macOS with the matching native provider. Configure the runtime library search path in your application deployment.
+
+## Seal and open
+
+```rust
+use rahasya::v2::{self, Context, Recipient, Suite};
+
+fn main() -> Result<(), rahasya::Error> {
+    let context = Context {
+        transaction: "txn-1".into(),
+        audience: "partner-a".into(),
+        purpose: "response".into(),
+    };
+    let recipient = Recipient::generate(&context.audience, Suite::MlKem1024)?;
+    let envelope = v2::seal(recipient.descriptor(), &context, b"Hello")?;
+    let plaintext = recipient.open(&context, &envelope)?;
+    assert_eq!(plaintext.as_slice(), b"Hello");
+    Ok(())
+}
+```
+
+Authenticate recipient descriptors and derive the expected context from trusted application state. For HTTP exchange, serialize the envelope with Serde and send its JSON to the Rahasya API. When registering a Rust public key with Java, pass the descriptor's `suite`, `audience` and `publicKey` with an `expiresAt` in the server's allowed window and check the returned `kid`. ML-KEM-1024 and X-Wing can seal and open. Standalone X25519 can only open.
+
+## Sign and verify
+
+Provision keys using the Java or Node command in the [signing guide](../docs/signing-v2.md). Use `signing::Signer::open_files` at startup with the wrapped file, secret file, purpose, and trusted expected `kid`. Call `sign_jws` or `sign_detached` on the matching handle. Verify with `signing::verify_jws` or `signing::verify_detached` using a trusted public JWK for that purpose. The native key handle is destroyed when the Rust signer is dropped.
+
+## Cross-language tests
+
+Run `RAHASYA_TEST_RUST=1 sh tests/run.sh` from the repository root with the native dependency paths documented in the [test guide](../tests/README.md). This enables exchanges with Java and Node in addition to the native C and Rust tests.

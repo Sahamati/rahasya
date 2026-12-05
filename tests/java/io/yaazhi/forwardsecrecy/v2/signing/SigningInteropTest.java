@@ -29,18 +29,20 @@ class SigningInteropTest {
     Path directory;
 
     @Test
-    void exchangesSignaturesAcrossJavaNodeAndC() throws Exception {
+    void exchangesSignaturesAcrossAvailablePeers() throws Exception {
         List<String> node = nodePeer();
-        String nativePeer = System.getenv("RAHASYA_C_SIGNING_PEER");
+        var peers = new ArrayList<List<String>>();
+        peers.add(node);
+        for (String variable : List.of("RAHASYA_C_SIGNING_PEER", "RAHASYA_RUST_V2_INTEROP")) {
+            String peer = System.getenv(variable);
+            if (peer != null && !peer.isBlank()) peers.add(List.of(peer));
+        }
         for (String purpose : List.of("jws", "detached")) {
             var files = provision(node, purpose);
             boolean isJws = purpose.equals("jws");
             var keyPurpose = isJws ? WrappedSigner.Purpose.JWS : WrappedSigner.Purpose.DETACHED;
             try (var signer = WrappedSigner.openFiles(files.key(), files.secret(), keyPurpose, files.kid())) {
                 String signature = isJws ? signer.signJws(PAYLOAD) : signer.signDetached(PAYLOAD).signature();
-                var peers = new ArrayList<List<String>>();
-                peers.add(node);
-                if (nativePeer != null && !nativePeer.isBlank()) peers.add(List.of(nativePeer));
                 for (var peer : peers) {
                     run(peer, purpose, files, "verify", signature);
                     String incoming = run(peer, purpose, files, "sign", null);

@@ -52,5 +52,6 @@ test {
     inputs.property('cSigningPeer', providers.environmentVariable('RAHASYA_C_SIGNING_PEER').orElse(''))
     inputs.property('nodeSigningPeer', providers.environmentVariable('RAHASYA_NODE_SIGNING_PEER').orElse(''))
     inputs.property('nodeExecutable', providers.environmentVariable('RAHASYA_NODE_EXECUTABLE').orElse('node'))
+    inputs.property('rustInterop', providers.environmentVariable('RAHASYA_RUST_V2_INTEROP').orElse(''))
     useJUnitPlatform()
 }

@@ -1,9 +1,10 @@
-name: Java build and Docker release
+name: Cross-platform build and Docker release
 
 on:
   push:
     branches:
       - main
+      - dev
       - post-quant
     tags:
       - 'v*'
@@ -16,7 +17,16 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: Build and test (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: amd64
+          - runner: ubuntu-24.04-arm
+            platform: arm64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,10 +41,37 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build and test
-        run: ./gradlew --no-daemon build
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: node/.nvmrc
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+
+      - name: Build the native dependencies
+        run: sh tests/build-native-deps.sh "$RUNNER_TEMP/rahasya-deps"
+
+      - name: Test C, Java, Node and Rust interoperability
+        env:
+          RAHASYA_TEST_RUST: '1'
+        run: |
+          sh tests/run.sh -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/rahasya-deps/sodium" \
+            -DOpenSSL_DIR="$RUNNER_TEMP/rahasya-deps/boringssl/lib/cmake/OpenSSL"
+
+      - name: Build Java and smoke-test the native Docker image
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          ./gradlew --no-daemon assemble
+          docker build --platform "linux/$PLATFORM" --tag rahasya-ci .
+          test "$(docker image inspect --format '{{.Architecture}}' rahasya-ci)" = "$PLATFORM"
+          docker run --rm --entrypoint java rahasya-ci -version
 
       - name: Upload build artifact
+        if: matrix.platform == 'amd64'
         uses: actions/upload-artifact@v7
         with:
           name: forwardsecrecy.jar
@@ -55,8 +92,8 @@ jobs:
           name: forwardsecrecy.jar
           path: build/libs
 
-      - name: Build image
-        run: docker build --tag image .
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
 
       - name: Log into Docker Hub
         env:
@@ -64,8 +101,7 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.release_docker_hub }}
         run: printf '%s\n' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
 
-      - name: Push image
+      - name: Build and push the multi-architecture image
         run: |
           image="gsasikumar/forwardsecrecy:${GITHUB_REF_NAME#v}"
-          docker tag image "$image"
-          docker push "$image"
+          docker buildx build --platform linux/amd64,linux/arm64 --tag "$image" --push .

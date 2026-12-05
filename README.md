@@ -2,7 +2,7 @@
 
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/8d51e12ebfff45c1a212af0f38aaa0cc)](https://www.codacy.com/gh/Sahamati/rahasya/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=Sahamati/rahasya&amp;utm_campaign=Badge_Grade)
 
-Rahasya provides cryptographic key agreement and encryption for Account Aggregator integrations. Embed the [C/C++ library](C-X25519/README.md) or the [Node.js package](node/README.md), or run the Java REST service as a JAR or Docker container. The libraries and service use the same v2 envelope format. See the [native v2 guide](C-X25519/README-v2.md) for C/C++ build instructions.
+Rahasya provides cryptographic key agreement and encryption for Account Aggregator integrations. Embed the [C/C++ library](C-X25519/README.md), the [Node.js package](node/README.md), or the [Rust crate](rust/README.md), or run the Java REST service as a JAR or Docker container. The libraries and service use the same v2 envelope format. See the [native v2 guide](C-X25519/README-v2.md) for C/C++ build instructions.
 
 __NOTE__: This project is moved from gsasikumar/forwardsecrecy as on 25/08/2021
 
@@ -111,6 +111,6 @@ Each registry entry pins a suite ID, encoding sizes and HPKE algorithms. A futur
 
 ## Interoperability tests
 
-The [standalone test suite](tests/README.md) verifies C, Java and Node.js key agreement and v2 envelope compatibility.
+The [standalone test suite](tests/README.md) covers C, Java, Node.js, and Rust. CI runs the suite on native Linux `amd64` and `arm64` runners. Docker releases are configured to publish both architectures under one tag. The Rust crate links against a Rahasya C shared library built for the target architecture.
 
 For ML-DSA-87 JWS and detached signatures, see [v2 signing and Docker setup](docs/signing-v2.md).
