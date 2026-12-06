@@ -4,7 +4,7 @@
 
 Rahasya provides encryption and signing for Account Aggregator integrations. Run the Java or Rust HTTP service, or embed the C/C++, Node.js, or Rust library. A separate Java JAR supports existing applications that embed the legacy ECDH API.
 
-[Protocol](#protocol) · [Repository layout](#repository-layout) · [Migration](#migrate-from-v1) · [Downloads](#download-packages) · [Tests](#interoperability-tests) · [Contributing](#contributing)
+[Protocol](#protocol) · [AA interoperability](#account-aggregator-interoperability) · [Repository layout](#repository-layout) · [Migration](#migrate-from-v1) · [Downloads](#download-packages) · [Tests](#interoperability-tests) · [Contributing](#contributing)
 
 ## Protocol
 
@@ -14,10 +14,7 @@ The Financial Information User (FIU) and Financial Information Provider (FIP) ex
 
 ### Post-quantum encryption v2 pilot
 
-1. The FIU provisions a recipient key and sends an authenticated descriptor with the FI request. The descriptor carries its suite, key format, audience, public key, and `kid`. The FIU retains the private key.
-2. The FIP checks consent and the descriptor, chooses a permitted suite, and seals each FI payload in a single-shot HPKE Base context. Each seal uses a fresh KEM encapsulation. HPKE derives the AES key and nonce internally.
-3. The AA relays the envelope intact. It carries `header`, `enc` (the KEM encapsulation), and `ciphertext` with its 16-byte authentication tag. Public keys, encapsulations, ciphertext, and HTTP plaintext fields use unpadded base64url.
-4. The FIU derives the expected transaction, audience, and purpose from its trusted state, then opens the envelope with the matching private key. The application authenticates the sender, validates consent, and handles replay.
+The FIP seals each FI item in a single-shot HPKE Base context with a fresh KEM encapsulation. HPKE derives the AES key and nonce internally. The envelope contains `header`, `enc` (the KEM encapsulation), and `ciphertext` with its 16-byte authentication tag. Public keys, encapsulations, ciphertext, and HTTP plaintext fields use unpadded base64url.
 
 The HPKE `info` label is `Rahasya/crypto/v2`. The authenticated header binds the version, suite ID, `kid`, transaction, audience, purpose, and message ID. The `kid` is a suite-specific hash of the suite ID and raw public key. The header is visible to relays, so use opaque identifiers. The [wire specification](protocol.md#envelope-and-associated-data) defines exact byte encodings. The AA field mapping is a pilot proposal. [ReBIT change request](request-for-spec-changes.md)
 
@@ -59,6 +56,21 @@ Signing routes under `/crypto/v2` use a separate bearer credential. Use `POST /j
 | [RFC 7515](https://www.rfc-editor.org/rfc/rfc7515.html), [RFC 7516](https://www.rfc-editor.org/rfc/rfc7516.html), [RFC 7517](https://www.rfc-editor.org/rfc/rfc7517.html), [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518.html) | JWS signatures, JWE key wrapping, JWK representation, and JOSE algorithms |
 | [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html), [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html) | ML-DSA private-key encoding and ML-DSA in JOSE |
 | [RFC 9745](https://www.rfc-editor.org/rfc/rfc9745.html) | Deprecation header on legacy Java HTTP routes |
+
+## Account Aggregator interoperability
+
+The FIU and FIP use Rahasya inside their own deployments. Each can embed a library or call its own Java or Rust service. For example, a C-based FIP can seal FI that an FIU running the Java service can open. Both endpoints need to agree on the FI encryption profile, suite, and authenticated context.
+
+| FI exchange | Application responsibility | Internal Rahasya operation |
+| --- | --- | --- |
+| FIU requests data | Include the authenticated public descriptor with the consented FI request. Keep the private key at the FIU. | Generate or select the recipient key. For HTTP, create it with `POST /crypto/v2/keys`. |
+| FIP prepares FI | Check consent, authenticate the descriptor, and bind the accepted profile and `kid` to the FI session. | Seal each FI item with the FIU descriptor. For HTTP, register the public descriptor via `POST /crypto/v2/keys`, check the returned `kid`, then call `POST /crypto/v2/encrypt`. |
+| AA relays the data | Route the request, readiness notification, and fetch. Forward each complete HPKE envelope and preserve its association with the FIP and account or FI item. | FI encryption and decryption take place at the endpoints. |
+| FIU consumes FI | Derive the expected transaction, audience, and purpose from trusted session state. Check sender authentication and replay before releasing the FI. | Open the envelope with the matching private key. For HTTP, call `POST /crypto/v2/decrypt` on the FIU instance that holds the key, passing `expectedContext` and the intact envelope. |
+
+For direct exchange, the proposal carries the FIU descriptor in `fiEncryption.recipient` on `POST /FI/request` and returns an `encryptedFIEnvelope` for each FI item in the `POST /FI/fetch` response. In routed interop, the same FI data goes inside the signed business messages for the corresponding `/iop` operations. The outer ReBIT Compact JWE, registry keys, and API signatures continue to protect those messages on their designated legs. An AA that opens an outer JWE addressed to itself still forwards the inner FI envelope intact. Rahasya's `/crypto/v2` endpoints are internal calls. [AA interoperability requirements](protocol.md#aa-interoperability-requirements) · [Current and proposed ReBIT YAML](request-for-spec-changes.md)
+
+Keep the published ECDH profile for existing ReBIT exchanges. Use the proposed HPKE mapping in a coordinated pilot and validate both direct and routed AA flows before production adoption. The [Rahasya interoperability tests](#interoperability-tests) verify the encryption and signing boundary between implementations. Validate the full consent, routing, and FI exchange through the applicable ecosystem conformance process.
 
 ## Repository layout
 
