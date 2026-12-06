@@ -38,7 +38,7 @@ Embed a library to call Rahasya from your application process. Download the asse
 
 Open the version on [GitHub Releases](https://github.com/Sahamati/rahasya/releases) and expand **Assets**. For an unreleased build, use **Artifacts** on the relevant [GitHub Actions run](https://github.com/Sahamati/rahasya/actions). Builds run on a fork publish artifacts on that fork's Actions run.
 
-Stable Docker releases use version tags from `main`. Prerelease tags such as `v2.0.0-rc.1` carry their suffix into the image tag. The workflow skips existing image tags. If GitHub immutable releases are enabled, attach build assets to the draft before publishing. [Release workflow](.github/workflows/dockerpublish.yml)
+Dev previews use a GitHub prerelease tagged from the tested `dev` commit, for example `v2.0.0-dev.1`. The suffix appears in both Docker tags. For a stable release, run the workflow manually from `main` with a version such as `v2.0.0`. After the build and tests pass, a reviewer approves the production job before it publishes the tested images and the GitHub release. [Release instructions](docs/releases.md)
 
 ## Protocol
 

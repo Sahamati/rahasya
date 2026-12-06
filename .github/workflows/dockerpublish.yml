@@ -11,13 +11,24 @@ on:
   pull_request:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version tag (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     name: Build and test (${{ matrix.platform }})
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
@@ -28,6 +39,16 @@ jobs:
             platform: arm64
     runs-on: ${{ matrix.runner }}
     steps:
+      - name: Validate the requested stable version
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.version }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+            echo 'Use a vMAJOR.MINOR.PATCH release tag'
+            exit 1
+          }
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -78,11 +99,26 @@ jobs:
           sh tests/test-container-contract.sh rahasya-ci-java rahasya-ci-rust
 
       - name: Upload Rust image inputs
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' && github.event.release.prerelease
         uses: actions/upload-artifact@v7
         with:
           name: rust-image-${{ matrix.platform }}
           path: build/rust-image/${{ matrix.platform }}
+          if-no-files-found: error
+
+      - name: Archive the tested production images
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          mkdir -p build/tested-images
+          docker save rahasya-ci-java rahasya-ci-rust | gzip > build/tested-images/services.tar.gz
+
+      - name: Upload the tested production images
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-images-${{ matrix.platform }}
+          path: build/tested-images/services.tar.gz
+          compression-level: 0
           if-no-files-found: error
 
       - name: Upload executable Java service JAR
@@ -129,89 +165,131 @@ jobs:
           path: build/downloads/*.tgz
           if-no-files-found: error
 
-  release-assets:
+  publish:
+    name: Publish ${{ github.event_name == 'workflow_dispatch' && 'production release' || 'prerelease' }}
     needs: build
-    if: github.event_name == 'release'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'release' && github.event.release.prerelease)
     runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && 'production' || 'preview' }}
     permissions:
+      actions: read
       contents: write
     concurrency:
-      group: release-assets-${{ github.ref }}
+      group: publish-release-${{ inputs.version || github.ref_name }}
+    env:
+      RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Check the preview release tag
+        if: github.event_name == 'release'
+        run: |
+          preview='^v[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9][A-Za-z0-9.-]*$'
+          [[ "$RELEASE_TAG" =~ $preview ]] || { echo 'Use a version tag with a prerelease suffix'; exit 1; }
+
+      - uses: actions/checkout@v7
+        if: github.event_name == 'release'
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@v8
         with:
           path: release-assets
           pattern: '{forwardsecrecy.jar,rahasya-legacy-java,rahasya-c-linux-*,rahasya-rust,rahasya-node}'
           merge-multiple: true
 
-      - name: Attach downloads to the GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify production reviewer protection
+        if: github.event_name == 'workflow_dispatch'
         run: |
-          existing=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          gh api "repos/$GITHUB_REPOSITORY/environments/production" |
+            jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length > 0))' >/dev/null
+
+      - name: Log into Docker Hub for production
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.PRODUCTION_DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.PRODUCTION_DOCKERHUB_TOKEN }}
+        run: |
+          : "${DOCKERHUB_USERNAME:?Configure PRODUCTION_DOCKERHUB_USERNAME in the production environment}"
+          : "${DOCKERHUB_TOKEN:?Configure PRODUCTION_DOCKERHUB_TOKEN in the production environment}"
+          printf '%s\n' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Prepare a draft for the approved commit
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          tag_sha=
+          if tag_result=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha 2>&1); then
+            tag_sha=$tag_result
+            if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+              echo 'The release tag points to a different commit.'
+              exit 1
+            fi
+          elif [[ "$tag_result" != *'(HTTP 404)'* ]]; then
+            printf '%s\n' "$tag_result" >&2
+            exit 1
+          fi
+          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [ -n "$tag_sha" ]; then
+              echo 'A tag already exists without a matching draft. Choose an unused version.'
+              exit 1
+            fi
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --draft --target "$GITHUB_SHA" --generate-notes
+          fi
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,isPrerelease,targetCommitish \
+            --jq 'select(.isDraft and (.isPrerelease | not)) | .targetCommitish' |
+            grep -Fxq "$GITHUB_SHA"
+
+      - name: Attach downloads to the GitHub release
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            gh release upload "$RELEASE_TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+            exit
+          fi
+          existing=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           for asset in release-assets/*; do
             test -f "$asset"
             if printf '%s\n' "$existing" | grep -Fxq "${asset##*/}"; then
               continue
             fi
-            gh release upload "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY"
+            gh release upload "$RELEASE_TAG" "$asset" --repo "$GITHUB_REPOSITORY"
           done
 
-  publish:
-    needs: build
-    if: github.event_name == 'release'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: docker-release-${{ github.ref }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Check the Docker release tag
-        env:
-          PRERELEASE: ${{ github.event.release.prerelease }}
-        run: |
-          stable='^v[0-9]+\.[0-9]+\.[0-9]+$'
-          preview='^v[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9][A-Za-z0-9.-]*$'
-          if [ "$PRERELEASE" = true ]; then
-            [[ "$GITHUB_REF_NAME" =~ $preview ]] || { echo 'Use a version tag with a prerelease suffix'; exit 1; }
-          else
-            [[ "$GITHUB_REF_NAME" =~ $stable ]] || { echo 'Use a vMAJOR.MINOR.PATCH release tag'; exit 1; }
-            git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main || {
-              echo 'Stable Docker releases must be tagged from main'; exit 1;
-            }
-          fi
+      - uses: docker/setup-buildx-action@v4
 
       - uses: actions/download-artifact@v8
+        if: github.event_name == 'release'
         with:
           name: forwardsecrecy.jar
           path: build/libs
 
       - uses: actions/download-artifact@v8
+        if: github.event_name == 'release'
         with:
           name: rust-image-amd64
           path: build/rust-image/amd64
 
       - uses: actions/download-artifact@v8
+        if: github.event_name == 'release'
         with:
           name: rust-image-arm64
           path: build/rust-image/arm64
 
       - name: Restore Rust executable modes
+        if: github.event_name == 'release'
         run: chmod 0555 build/rust-image/{amd64,arm64}/rahasya-service
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Log into Docker Hub
+      - name: Log into Docker Hub for preview
+        if: github.event_name == 'release'
         env:
           DOCKERHUB_USERNAME: ${{ secrets.actor_docker_hub }}
           DOCKERHUB_TOKEN: ${{ secrets.release_docker_hub }}
         run: printf '%s\n' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
 
-      - name: Publish the Java and Rust multi-architecture images
+      - name: Publish the Java and Rust multi-architecture preview images
+        if: github.event_name == 'release'
         run: |
           publish_image() {
             local image=$1 result
@@ -228,7 +306,67 @@ jobs:
             docker buildx build --platform linux/amd64,linux/arm64 --tag "$image" --push "$@"
           }
 
-          version=${GITHUB_REF_NAME#v}
+          version=${RELEASE_TAG#v}
           publish_image "gsasikumar/forwardsecrecy:$version" .
           publish_image "gsasikumar/forwardsecrecy:rust-$version" \
             -f rust-service/Dockerfile build/rust-image
+
+      - uses: actions/download-artifact@v8
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          pattern: tested-images-*
+          path: tested-images
+
+      - name: Publish the tested multi-architecture production images
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          repository=gsasikumar/forwardsecrecy
+          version=${RELEASE_TAG#v}
+          for platform in amd64 arm64; do
+            docker load --input "tested-images/tested-images-$platform/services.tar.gz"
+            for service in java rust; do
+              test "$(docker image inspect --format '{{.Architecture}}' "rahasya-ci-$service")" = "$platform"
+              staging="$repository:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$service-$platform"
+              docker tag "rahasya-ci-$service" "$staging"
+              docker push "$staging"
+            done
+          done
+
+          publish_index() {
+            local image=$1 service=$2 platform source digest existing
+            local -a sources=() digests=()
+            for platform in amd64 arm64; do
+              source="$repository:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$service-$platform"
+              digest=$(docker buildx imagetools inspect "$source" --format '{{json .Manifest.Digest}}' | jq -er .)
+              sources+=("$repository@$digest")
+              digests+=("$digest")
+            done
+            if existing=$(docker buildx imagetools inspect --raw "$image" 2>inspect-error); then
+              local wanted
+              wanted=$(printf '%s\n' "${digests[@]}" | jq -Rsc 'split("\n") | map(select(length > 0)) | sort')
+              jq -e --argjson wanted "$wanted" '[.manifests[].digest] | sort == $wanted' <<< "$existing" >/dev/null || {
+                echo "Existing Docker tag $image points to a different build"
+                return 1
+              }
+              return
+            fi
+            if ! grep -Fxq "ERROR: docker.io/$image: not found" inspect-error &&
+               ! grep -Fxq "ERROR: $image: not found" inspect-error; then
+              cat inspect-error >&2
+              return 1
+            fi
+            docker buildx imagetools create --tag "$image" "${sources[@]}"
+          }
+
+          publish_index "$repository:$version" java
+          publish_index "$repository:rust-$version" rust
+
+      - name: Publish the approved GitHub release
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if ! tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha); then
+            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA" --jq .object.sha)
+          fi
+          test "$tag_sha" = "$GITHUB_SHA"
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
