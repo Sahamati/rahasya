@@ -26,6 +26,10 @@ Use `./gradlew test` to run the tests or `./gradlew bootRun` to start the servic
 
 ## Run with Docker
 
+Choose the [Java or Rust container](rust-service/README.md) for the v2 HTTP API, or use the [Rust crate](rust/README.md) to embed Rahasya. The Java image also provides the legacy v1 HTTP endpoints. For tag `v<version>`, the Docker Hub tags are `gsasikumar/forwardsecrecy:<version>` for Java and `gsasikumar/forwardsecrecy:rust-<version>` for Rust.
+
+### Java image
+
 Build the Java application first, then build and run the image.
 
 ```sh

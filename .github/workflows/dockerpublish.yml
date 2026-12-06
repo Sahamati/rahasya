@@ -61,24 +61,29 @@ jobs:
           sh tests/run.sh -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/rahasya-deps/sodium" \
             -DOpenSSL_DIR="$RUNNER_TEMP/rahasya-deps/boringssl/lib/cmake/OpenSSL"
 
-      - name: Build Java and smoke-test the native Docker image
+      - name: Build the Java and Rust service images
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
           ./gradlew --no-daemon assemble
-          docker build --platform "linux/$PLATFORM" --tag rahasya-ci .
-          test "$(docker image inspect --format '{{.Architecture}}' rahasya-ci)" = "$PLATFORM"
-          test "$(docker image inspect --format '{{.Config.User}}' rahasya-ci)" = '65532:65532'
-          docker run --rm --entrypoint /usr/bin/java rahasya-ci -version 2>&1 | grep -E 'version "27([.+-]|")'
-          container=$(docker run --detach --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m \
-            --cap-drop ALL --security-opt no-new-privileges --publish 127.0.0.1::8080 rahasya-ci)
-          trap 'docker rm -f "$container" >/dev/null' EXIT
-          endpoint=$(docker port "$container" 8080/tcp)
-          if ! curl --fail --silent --show-error --retry 30 --retry-all-errors \
-            --retry-delay 1 --max-time 3 --retry-max-time 60 "http://$endpoint/actuator/health"; then
-            docker logs "$container"
-            exit 1
-          fi
+          sh tests/build-rust-image-inputs.sh
+          docker build --platform "linux/$PLATFORM" --tag rahasya-ci-java .
+          docker build --platform "linux/$PLATFORM" --tag rahasya-ci-rust \
+            -f rust-service/Dockerfile build/rust-image
+          for image in rahasya-ci-java rahasya-ci-rust; do
+            test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$PLATFORM"
+            test "$(docker image inspect --format '{{.Config.User}}' "$image")" = '65532:65532'
+          done
+          docker run --rm --entrypoint /usr/bin/java rahasya-ci-java -version 2>&1 | grep -E 'version "27([.+-]|")'
+          sh tests/test-container-contract.sh rahasya-ci-java rahasya-ci-rust
+
+      - name: Upload Rust image inputs
+        if: github.event_name == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-image-${{ matrix.platform }}
+          path: build/rust-image/${{ matrix.platform }}
+          if-no-files-found: error
 
       - name: Upload build artifact
         if: matrix.platform == 'amd64'
@@ -128,6 +133,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: release-assets
+          pattern: '{forwardsecrecy.jar,rahasya-c-linux-*,rahasya-rust,rahasya-node}'
           merge-multiple: true
 
       - name: Attach downloads to the GitHub release
@@ -175,6 +181,19 @@ jobs:
           name: forwardsecrecy.jar
           path: build/libs
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: rust-image-amd64
+          path: build/rust-image/amd64
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: rust-image-arm64
+          path: build/rust-image/arm64
+
+      - name: Restore Rust executable modes
+        run: chmod 0555 build/rust-image/{amd64,arm64}/rahasya-service
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -184,16 +203,24 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.release_docker_hub }}
         run: printf '%s\n' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
 
-      - name: Build and push the multi-architecture image
+      - name: Publish the Java and Rust multi-architecture images
         run: |
-          image="gsasikumar/forwardsecrecy:${GITHUB_REF_NAME#v}"
-          if result=$(docker buildx imagetools inspect "$image" 2>&1); then
-            echo "Docker tag already exists: $image"
-            exit 0
-          fi
-          if ! grep -Fxq "ERROR: docker.io/$image: not found" <<< "$result" &&
-             ! grep -Fxq "ERROR: $image: not found" <<< "$result"; then
-            printf '%s\n' "$result" >&2
-            exit 1
-          fi
-          docker buildx build --platform linux/amd64,linux/arm64 --tag "$image" --push .
+          publish_image() {
+            local image=$1 result
+            shift
+            if result=$(docker buildx imagetools inspect "$image" 2>&1); then
+              echo "Docker tag already exists: $image"
+              return
+            fi
+            if ! grep -Fxq "ERROR: docker.io/$image: not found" <<< "$result" &&
+               ! grep -Fxq "ERROR: $image: not found" <<< "$result"; then
+              printf '%s\n' "$result" >&2
+              return 1
+            fi
+            docker buildx build --platform linux/amd64,linux/arm64 --tag "$image" --push "$@"
+          }
+
+          version=${GITHUB_REF_NAME#v}
+          publish_image "gsasikumar/forwardsecrecy:$version" .
+          publish_image "gsasikumar/forwardsecrecy:rust-$version" \
+            -f rust-service/Dockerfile build/rust-image

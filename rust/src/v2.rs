@@ -37,7 +37,7 @@ impl Suite {
         self.native().to_str().expect("ASCII suite ID")
     }
 
-    fn key_format(self) -> &'static str {
+    pub fn key_format(self) -> &'static str {
         match self {
             Self::MlKem1024 => "mlkem1024-raw",
             Self::XWing => "xwing-raw",
@@ -53,7 +53,7 @@ impl Suite {
         }
     }
 
-    fn encapsulation_size(self) -> usize {
+    pub fn encapsulation_size(self) -> usize {
         match self {
             Self::XWing => 1120,
             other => other.public_size(),

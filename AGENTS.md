@@ -1,6 +1,6 @@
 # Rahasya
 
-Rahasya is a cryptography project for Account Aggregator integrations. Applications can embed a Rahasya library in process or call the Rahasya Java REST service, which runs as a standalone JAR or a Docker container. The C library is the native implementation of Rahasya. Choose the integration form that fits the application and preserve the wire format across implementations.
+Rahasya is a cryptography project for Account Aggregator integrations. Applications can embed a Rahasya library in process or call a Rahasya REST service. Java runs as a standalone JAR or a Docker container, and Rust is available as a v2 Docker service. The C library is the native implementation of Rahasya. Choose the integration form that fits the application and preserve the wire format across implementations.
 
 ## Project map
 
@@ -9,6 +9,7 @@ Rahasya is a cryptography project for Account Aggregator integrations. Applicati
 - `c/` builds the native Rahasya C/C++ library as a static or shared library, exported as `Rahasya::X25519`. It exposes v1 key agreement via `X25519.h` and v2 HPKE via `RahasyaV2.h` when built with `RAHASYA_BUILD_V2=ON`.
 - `node/` is the installable Rahasya Node.js package. It exports v2 HPKE and v1 X25519 key agreement and session-key derivation. `x25519.js` demonstrates the legacy API. `tests/node/` contains package adapters and an independent compatibility fixture generator.
 - `rust/` is the Rust crate. It uses the C shared library for v1 key agreement, v2 envelopes, and signing. Its native bindings are private to the crate.
+- `rust-service/` wraps the Rust crate with the v2 HTTP API and bundles the native provider in a separate container.
 - `tests/` contains the C, Java, Node.js, and Rust interoperability suite and its runner.
 
 ## Build and validate
