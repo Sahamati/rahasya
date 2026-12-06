@@ -31,8 +31,12 @@ Build the Java application first, then build and run the image.
 ```sh
 ./gradlew build
 docker build -t rahasya:local .
-docker run --rm -p 8080:8080 rahasya:local
+docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m \
+  --cap-drop ALL --security-opt no-new-privileges \
+  -p 127.0.0.1:8080:8080 rahasya:local
 ```
+
+The image uses a digest-pinned, shell-free Chainguard Java 27 runtime on Linux amd64 and ARM64. It runs as UID and GID `65532`. Make mounted runtime secrets readable by that user or group and mount them read-only. Update the pinned digest after validating a newer Java 27 image on both architectures. [Chainguard JRE specifications](https://images.chainguard.dev/directory/image/jre/specifications)
 
 The previously published `gsasikumar/forwardsecrecy:V1.2` image is listed on [Docker Hub](https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags).
 

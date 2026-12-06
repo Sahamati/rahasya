@@ -68,7 +68,17 @@ jobs:
           ./gradlew --no-daemon assemble
           docker build --platform "linux/$PLATFORM" --tag rahasya-ci .
           test "$(docker image inspect --format '{{.Architecture}}' rahasya-ci)" = "$PLATFORM"
-          docker run --rm --entrypoint java rahasya-ci -version
+          test "$(docker image inspect --format '{{.Config.User}}' rahasya-ci)" = '65532:65532'
+          docker run --rm --entrypoint /usr/bin/java rahasya-ci -version 2>&1 | grep -E 'version "27([.+-]|")'
+          container=$(docker run --detach --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m \
+            --cap-drop ALL --security-opt no-new-privileges --publish 127.0.0.1::8080 rahasya-ci)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          endpoint=$(docker port "$container" 8080/tcp)
+          if ! curl --fail --silent --show-error --retry 30 --retry-connrefused \
+            --retry-delay 1 --retry-max-time 60 "http://$endpoint/actuator/health"; then
+            docker logs "$container"
+            exit 1
+          fi
 
       - name: Upload build artifact
         if: matrix.platform == 'amd64'
