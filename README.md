@@ -2,9 +2,43 @@
 
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/8d51e12ebfff45c1a212af0f38aaa0cc)](https://www.codacy.com/gh/Sahamati/rahasya/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=Sahamati/rahasya&amp;utm_campaign=Badge_Grade)
 
-Rahasya provides encryption and signing for Account Aggregator integrations. Run the Java or Rust HTTP service, or embed the C/C++, Node.js, or Rust library. A separate Java JAR supports existing applications that embed the legacy ECDH API.
+Rahasya provides encryption and signing for Account Aggregator integrations. Deploy a standalone HTTP service or embed a language library in your application.
 
-[Protocol](#protocol) · [AA interoperability](#account-aggregator-interoperability) · [Repository layout](#repository-layout) · [Migration](#migrate-from-v1) · [Downloads](#download-packages) · [Tests](#interoperability-tests) · [Contributing](#contributing)
+[Services](#services) · [Libraries](#libraries) · [Downloads](#download-packages) · [Protocol](#protocol) · [AA interoperability](#account-aggregator-interoperability) · [Repository layout](#repository-layout) · [Migration](#migrate-from-v1) · [Tests](#interoperability-tests) · [Contributing](#contributing)
+
+## Services
+
+Rahasya offers two service implementations. We chose Java and Rust for their mature tooling and memory-safety guarantees in managed Java and safe Rust. Both services implement the same v2 encryption and signing HTTP API and wire formats.
+
+| Service | API coverage | Release artifacts and usage |
+| --- | --- | --- |
+| Java | v2 encryption and signing plus legacy v1 HTTP routes | `forwardsecrecy.jar` on GitHub Releases and `gsasikumar/forwardsecrecy:<version>` on Docker Hub. [Java service guide](docs/java-library.md) |
+| Rust | v2 encryption and signing | `gsasikumar/forwardsecrecy:rust-<version>` on Docker Hub. [Rust service guide](rust-service/README.md) |
+
+The executable Java JAR is the same on amd64 and ARM64. Both container tags support Linux amd64 and ARM64. [GitHub Releases](https://github.com/Sahamati/rahasya/releases) · [Docker Hub tags](https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags)
+
+### Switching runtimes during a security incident
+
+When a vulnerability affects one implementation or runtime, switch v2 traffic to the unaffected service while patching the affected deployment. Apply mitigations for shared components wherever they are used.
+
+Configure and test both services in advance. Issue fresh recipient keys on the replacement instance for new sessions. Existing sessions need the original instance's in-memory keys. Restart those sessions if the affected instance must be taken offline.
+
+## Libraries
+
+Embed a library to call Rahasya from your application process. Download the asset for your language from [GitHub Releases](https://github.com/Sahamati/rahasya/releases).
+
+| Language | GitHub release asset | Integration guide |
+| --- | --- | --- |
+| C and C++ | `rahasya-c-linux-amd64.tar.gz` or `rahasya-c-linux-arm64.tar.gz` | [Download, build, and link the native SDK](c/README.md) |
+| Java | `rahasya_ecc25519_x25519.jar` for the legacy v1 ECDH API | [Embed the legacy Java library](docs/java-library.md#embed-the-library) |
+| Node.js | `rahasya-<package-version>.tgz` for amd64 and ARM64 | [Install and use the Node.js package](node/README.md) |
+| Rust | `rahasya-<crate-version>.crate` plus the C SDK for the target architecture | [Install and use the Rust crate](rust/README.md) |
+
+## Download packages
+
+Open the version on [GitHub Releases](https://github.com/Sahamati/rahasya/releases) and expand **Assets**. For an unreleased build, use **Artifacts** on the relevant [GitHub Actions run](https://github.com/Sahamati/rahasya/actions). Builds run on a fork publish artifacts on that fork's Actions run.
+
+Stable Docker releases use version tags from `main`. Prerelease tags such as `v2.0.0-rc.1` carry their suffix into the image tag. The workflow skips existing image tags. If GitHub immutable releases are enabled, attach build assets to the draft before publishing. [Release workflow](.github/workflows/dockerpublish.yml)
 
 ## Protocol
 
@@ -94,30 +128,6 @@ Use the [migration guide](docs/v2-migration.md) to plan rollout, run a two-insta
 Configure allowed encryption and decryption suites per recipient audience. Partner entries replace both default lists. Encryption uses the first permitted suite with a valid key, prefers the latest expiry within that suite, and returns HTTP 409 when no permitted key matches. An explicit `kid` or suite must satisfy policy. Failures do not trigger fallback to a different suite.
 
 Remove classical standalone X25519 from `encrypt` lists before upgrading. To retire any profile, remove it from encryption and keep it available for decryption for the agreed window. Keep the original private key for outstanding envelopes. [Java policy example](docs/java-library.md#configure-and-debug-the-java-service) · [Rust policy configuration](rust-service/README.md#run-the-rust-image)
-
-## Run with Docker
-
-Use the [Java image](docs/java-library.md#java-image) for both v1 and v2 HTTP routes or the [Rust image](rust-service/README.md) for v2. Both use versioned Docker Hub tags with Linux amd64 and ARM64 variants.
-
-### Switching runtimes during a security incident
-
-The Java and Rust services implement the same v2 API and encryption and signing formats. When a vulnerability affects one implementation or runtime, switch v2 traffic to the unaffected implementation while patching the affected deployment. Apply mitigations for shared components wherever they are used.
-
-Configure and test both images in advance. Issue fresh recipient keys on the replacement instance for new sessions. Existing sessions need the original instance's in-memory keys. Restart those sessions if the affected instance must be taken offline.
-
-## Download packages
-
-Open a version on [GitHub Releases](https://github.com/Sahamati/rahasya/releases) and expand **Assets**. For unreleased builds, open the relevant [GitHub Actions run](https://github.com/Sahamati/rahasya/actions) and look under **Artifacts**. Builds run on a fork publish their artifacts on that fork's Actions run.
-
-| Format | Asset or tag | Architecture |
-| --- | --- | --- |
-| Java JARs | `forwardsecrecy.jar`, `rahasya_ecc25519_x25519.jar` | Same JARs for amd64 and ARM64 |
-| C SDK | `rahasya-c-linux-amd64.tar.gz`, `rahasya-c-linux-arm64.tar.gz` | Choose the matching Linux SDK |
-| Node.js package | `rahasya-<package-version>.tgz` | Same tarball for amd64 and ARM64 |
-| Rust crate | `rahasya-<crate-version>.crate` | Same source package for both architectures. Link the matching C SDK. |
-| [Docker Hub images](https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags) | `gsasikumar/forwardsecrecy:<version>`, `gsasikumar/forwardsecrecy:rust-<version>` | Docker selects the Linux amd64 or ARM64 variant |
-
-The release workflow publishes Docker images when a GitHub release is published. Stable tags must point to a commit on `main`. Prerelease tags such as `v2.0.0-rc.1` carry their suffix through to the image tag. The workflow skips existing image tags. If GitHub immutable releases are enabled, attach the build artifacts to the draft before publishing. [Release workflow](.github/workflows/dockerpublish.yml) · [Docker tag immutability](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/) · [GitHub immutable releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
 ## Interoperability tests
 
