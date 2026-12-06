@@ -28,6 +28,12 @@ Use `./gradlew test` to run the tests or `./gradlew bootRun` to start the servic
 
 Choose the [Java or Rust container](rust-service/README.md) for the v2 HTTP API, or use the [Rust crate](rust/README.md) to embed Rahasya. The Java image also provides the legacy v1 HTTP endpoints. For tag `v<version>`, the Docker Hub tags are `gsasikumar/forwardsecrecy:<version>` for Java and `gsasikumar/forwardsecrecy:rust-<version>` for Rust.
 
+### Switching runtimes during a security incident
+
+We offer both Java and Rust so operators can move v2 traffic to an unaffected runtime when a zero-day vulnerability is disclosed in one implementation or its runtime. Both services implement the same v2 HTTP API and use the same encryption and signing wire formats. This lets operators switch without changing v2 clients, buying time to assess and patch the affected deployment. An issue in a shared protocol or dependency needs mitigation in every affected deployment.
+
+Configure and test both images before an incident. During a switch, start new encryption sessions with recipient keys issued by the replacement instance. Existing sessions require the original instance's in-memory keys, so restart those sessions if the affected instance must be taken offline. [Rust service configuration](rust-service/README.md)
+
 ### Java image
 
 Build the Java application first, then build and run the image.
