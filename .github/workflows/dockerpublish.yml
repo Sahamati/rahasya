@@ -74,8 +74,8 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges --publish 127.0.0.1::8080 rahasya-ci)
           trap 'docker rm -f "$container" >/dev/null' EXIT
           endpoint=$(docker port "$container" 8080/tcp)
-          if ! curl --fail --silent --show-error --retry 30 --retry-connrefused \
-            --retry-delay 1 --retry-max-time 60 "http://$endpoint/actuator/health"; then
+          if ! curl --fail --silent --show-error --retry 30 --retry-all-errors \
+            --retry-delay 1 --max-time 3 --retry-max-time 60 "http://$endpoint/actuator/health"; then
             docker logs "$container"
             exit 1
           fi
