@@ -78,3 +78,16 @@ int main(void)
 The status-returning functions return `0` on success and `1` on failure. Check the return value before using the output. Outputs are cleared on failure when a buffer is provided. The header is `src/X25519.h`.
 
 Use the v1 derivation only for interoperability with existing v1 systems. For the native hybrid v2 library, see [Rahasya v2 for C](README-v2.md).
+
+## Debug
+
+Build with debug symbols from the repository root and run the native tests with failure output.
+
+```sh
+cmake -S c -B c/build/debug -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+cmake --build c/build/debug
+ctest --test-dir c/build/debug --output-on-failure
+lldb -- c/build/debug/x25519_test
+```
+
+Use `gdb --args` in place of `lldb --` on installations with GDB. For a v2 debug build, use the native v2 CMake configuration with `-DCMAKE_BUILD_TYPE=Debug` and debug the `rahasya_v2_interop` or `rahasya_signing_peer` test executable. For multi-configuration generators, build with `--config Debug`, pass `-C Debug` to CTest, and look in the `Debug/` subdirectory for the executable.

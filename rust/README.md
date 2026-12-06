@@ -59,3 +59,13 @@ Provision keys using the Java or Node command in the [signing guide](../docs/sig
 ## Cross-language tests
 
 Run `RAHASYA_TEST_RUST=1 sh tests/run.sh` from the repository root with the native dependency paths documented in the [test guide](../tests/README.md). This enables exchanges with Java and Node in addition to the native C and Rust tests.
+
+## Debug
+
+With the native library paths set as shown above, run a debug test from the repository root. Cargo's default development profile includes debug information.
+
+```sh
+RUST_BACKTRACE=1 cargo test --locked --manifest-path rust/Cargo.toml --test vectors
+```
+
+Use LLDB or GDB with your application or test executable to step into the Rust crate. To step through the C provider as well, build the matching shared C library with debug symbols. If the linker cannot load `libX25519`, check the runtime search path and architecture of the native library.

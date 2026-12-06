@@ -1,163 +1,125 @@
-# Rahasya 
+# Rahasya
 
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/8d51e12ebfff45c1a212af0f38aaa0cc)](https://www.codacy.com/gh/Sahamati/rahasya/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=Sahamati/rahasya&amp;utm_campaign=Badge_Grade)
 
-Rahasya provides cryptographic key agreement and encryption for Account Aggregator integrations. Embed the [C/C++ library](c/README.md), the [Node.js package](node/README.md), or the [Rust crate](rust/README.md), or run the Java REST service as a JAR or Docker container. The libraries and service use the same v2 envelope format. See the [native v2 guide](c/README-v2.md) for C/C++ build instructions.
+Rahasya provides encryption and signing for Account Aggregator integrations. Run the Java or Rust HTTP service, or embed the C/C++, Node.js, or Rust library. A separate Java JAR supports existing applications that embed the legacy ECDH API.
 
-For build, installation, and usage instructions, see the [Java guide](docs/java-library.md), [C and C++ guide](c/README.md), [Node.js guide](node/README.md), [Rust crate guide](rust/README.md), or [Rust service guide](rust-service/README.md).
+[Protocol](#protocol) · [Repository layout](#repository-layout) · [Migration](#migrate-from-v1) · [Downloads](#download-packages) · [Tests](#interoperability-tests) · [Contributing](#contributing)
 
-The [encryption protocol](protocol.md) covers the legacy v1 exchange, the v2 wire format, and suite transitions. The [ReBIT specification change request](request-for-spec-changes.md) compares the current and proposed AA payloads.
+## Protocol
 
-__NOTE__: This project is moved from gsasikumar/forwardsecrecy as on 25/08/2021
+### Legacy v1
 
-## Getting Involved / Contributing
+The Financial Information User (FIU) and Financial Information Provider (FIP) exchange public key material and 32-byte nonces through the Account Aggregator (AA). They derive a shared secret using legacy ECDH over Curve25519 or X25519. Rahasya v1 XORs the two nonce inputs and uses the first 20 bytes as the HKDF-SHA256 salt and the last 12 bytes as the AES-256-GCM IV. The ciphertext carries its authentication tag. Reusing the same shared secret and mixed nonce repeats the GCM key and IV. Use the [legacy wire specification](protocol.md#legacy-v1) for existing sessions and the [v2 migration guide](docs/v2-migration.md) for rollout.
 
-To contribute, simply make a pull request and add a brief description of your addition or change. For
-more details, check the [contribution guidelines](.github/CONTRIBUTING.md).
+### Post-quantum encryption v2 pilot
 
-## Run the Java service
+1. The FIU provisions a recipient key and sends an authenticated descriptor with the FI request. The descriptor carries its suite, key format, audience, public key, and `kid`. The FIU retains the private key.
+2. The FIP checks consent and the descriptor, chooses a permitted suite, and seals each FI payload in a single-shot HPKE Base context. Each seal uses a fresh KEM encapsulation. HPKE derives the AES key and nonce internally.
+3. The AA relays the envelope intact. It carries `header`, `enc` (the KEM encapsulation), and `ciphertext` with its 16-byte authentication tag. Public keys, encapsulations, ciphertext, and HTTP plaintext fields use unpadded base64url.
+4. The FIU derives the expected transaction, audience, and purpose from its trusted state, then opens the envelope with the matching private key. The application authenticates the sender, validates consent, and handles replay.
 
-Install JDK 27 and run the following from the repository root. The Gradle wrapper downloads the pinned Gradle distribution on first use.
+The HPKE `info` label is `Rahasya/crypto/v2`. The authenticated header binds the version, suite ID, `kid`, transaction, audience, purpose, and message ID. The `kid` is a suite-specific hash of the suite ID and raw public key. The header is visible to relays, so use opaque identifiers. The [wire specification](protocol.md#envelope-and-associated-data) defines exact byte encodings. The AA field mapping is a pilot proposal. [ReBIT change request](request-for-spec-changes.md)
 
-```sh
-./gradlew build
-java -jar build/libs/forwardsecrecy.jar
-```
+#### Encryption profiles
 
-Use `./gradlew test` to run the tests or `./gradlew bootRun` to start the service directly. The [Swagger UI](http://localhost:8080/swagger-ui.html) serves the [OpenAPI 3 document](http://localhost:8080/v3/api-docs).
+All v2 encryption profiles use AES-256-GCM. The ordered suite policy defaults to ML-KEM-1024 and can enable compatibility suites per audience.
 
-### Java release artifacts
+| Suite ID | KEM | HPKE KDF | `kid` hash | Use |
+| --- | --- | --- | --- | --- |
+| `rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2` | ML-KEM-1024 | HKDF-SHA512 | SHA-512 | Default pilot |
+| `rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1` | X-Wing (ML-KEM-768 + X25519) | HKDF-SHA256 | SHA-256 | Hybrid compatibility pilot |
+| `rahasya-hpke-x25519-hkdf-sha256-aes256gcm-1` | DHKEM(X25519, HKDF-SHA256) | HKDF-SHA256 | SHA-256 | Decrypt existing classical v2 envelopes |
 
-| JAR | Use |
+The `-pilot-n` suffix identifies a Rahasya pilot revision. An approved production profile will use a separate suite ID without the suffix. Keep each original suite ID and matching key for its existing envelopes because the ID is bound into `kid` and the authenticated header. [Suite registry and wire sizes](protocol.md#suite-registry)
+
+#### Signing and service operation
+
+Use ML-DSA-87 to sign and verify compact JWS or detached signatures. Each purpose has a distinct key. The Java and Rust services use wrapped private key files, with separately mounted unlock secrets, and expose a public JWK set to authorized callers. The surrounding AA integration defines the signed bytes and trusted verification keys. [Signing API and key provisioning](docs/signing-v2.md)
+
+In Java and Rust, enable the encryption pilot with `RAHASYA_CRYPTO_V2_ENABLED=true` and configure a high-entropy bearer token. The services allow up to 256 in-memory recipient keys, expire local keys after one hour, and discard them on restart. The two service guides explain startup and signing configuration. [Java service](docs/java-library.md#configure-and-debug-the-java-service) · [Rust service](rust-service/README.md)
+
+| Encryption operation | HTTP route |
 | --- | --- |
-| `forwardsecrecy.jar` | Executable Spring Boot service for Java 27 |
-| `rahasya_ecc25519_x25519.jar` | [Embeddable library for legacy Java ECDH integrations](docs/java-library.md) |
+| Check enabled suites and payload limits | `GET /crypto/v2/capabilities` |
+| Create a recipient key or register a peer descriptor | `POST /crypto/v2/keys` |
+| Read an unexpired public descriptor | `GET /crypto/v2/keys/{kid}` |
+| Seal plaintext using the application context and optional suite or key selector | `POST /crypto/v2/encrypt` |
+| Verify and open the envelope using trusted `expectedContext` | `POST /crypto/v2/decrypt` |
 
-Gradle builds both JARs, and GitHub Releases carries both. The legacy library is built from source and uses a separately resolved Bouncy Castle provider.
+Signing routes under `/crypto/v2` use a separate bearer credential. Use `POST /jws/sign` and `POST /jws/verify` for compact JWS, `POST /detached/sign` and `POST /detached/verify` for detached signatures, and `GET /signing/jwks` for public verification keys.
+
+### Standards and drafts
+
+| Reference | Where Rahasya uses it |
+| --- | --- |
+| [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180.html) and [IETF post-quantum HPKE draft](https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/) | HPKE Base mode and the pilot post-quantum and hybrid KEM profiles |
+| [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748.html), [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869.html), [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648.html) | X25519, HKDF, and Base64 or base64url encodings |
+| [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final), [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final), [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final) | ML-KEM, ML-DSA, and AES-GCM |
+| [RFC 7515](https://www.rfc-editor.org/rfc/rfc7515.html), [RFC 7516](https://www.rfc-editor.org/rfc/rfc7516.html), [RFC 7517](https://www.rfc-editor.org/rfc/rfc7517.html), [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518.html) | JWS signatures, JWE key wrapping, JWK representation, and JOSE algorithms |
+| [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html), [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html) | ML-DSA private-key encoding and ML-DSA in JOSE |
+| [RFC 9745](https://www.rfc-editor.org/rfc/rfc9745.html) | Deprecation header on legacy Java HTTP routes |
+
+## Repository layout
+
+| Location | Contents and language guide |
+| --- | --- |
+| [`src/main/java/`](src/main/java/) and [`src/legacyJava/java/`](src/legacyJava/java/) | Spring Boot application and separate legacy embedded JAR. [Java build, run, and debugging](docs/java-library.md) |
+| [`c/`](c/) | C/C++ native SDK and its headers. [Build, link, and debug](c/README.md) |
+| [`node/`](node/) | In-process Node.js package and signing key CLI. [Build, install, and debug](node/README.md) |
+| [`rust/`](rust/) | Embeddable Rust crate backed by the C SDK. [Build, link, and debug](rust/README.md) |
+| [`rust-service/`](rust-service/) | Rust v2 HTTP service and Docker image. [Build, run, and debug](rust-service/README.md) |
+| [`tests/`](tests/) and [`src/test/java/`](src/test/java/) | Cross-language fixtures, container contract tests, and Java regression tests. [Test guide](tests/README.md) |
+| [`docs/`](docs/) and [`protocol.md`](protocol.md) | Migration, signing, Java usage, and wire protocol |
+| [`.github/workflows/`](.github/workflows/) | Multi-architecture builds, test runs, and release automation |
+
+## Migrate from v1
+
+Use the [migration guide](docs/v2-migration.md) to plan rollout, run a two-instance smoke test, and prepare rollback. The Java service still exposes deprecated `/ecc/v1` and `/x25519/v1` routes for existing peers. For new exchanges, create or register a recipient with `POST /crypto/v2/keys`, seal with `POST /crypto/v2/encrypt`, and open the complete envelope with `POST /crypto/v2/decrypt`. Route outstanding v1 ciphertext to its original v1 endpoint using its original key and nonce inputs.
+
+### Partner migration
+
+Configure allowed encryption and decryption suites per recipient audience. Partner entries replace both default lists. Encryption uses the first permitted suite with a valid key, prefers the latest expiry within that suite, and returns HTTP 409 when no permitted key matches. An explicit `kid` or suite must satisfy policy. Failures do not trigger fallback to a different suite.
+
+Remove classical standalone X25519 from `encrypt` lists before upgrading. To retire any profile, remove it from encryption and keep it available for decryption for the agreed window. Keep the original private key for outstanding envelopes. [Java policy example](docs/java-library.md#configure-and-debug-the-java-service) · [Rust policy configuration](rust-service/README.md#run-the-rust-image)
 
 ## Run with Docker
 
-Choose the [Java or Rust container](rust-service/README.md) for the v2 HTTP API, or use the [Rust crate](rust/README.md) to embed Rahasya. The Java image also provides the legacy v1 HTTP endpoints. For tag `v<version>`, the Docker Hub tags are `gsasikumar/forwardsecrecy:<version>` for Java and `gsasikumar/forwardsecrecy:rust-<version>` for Rust.
+Use the [Java image](docs/java-library.md#java-image) for both v1 and v2 HTTP routes or the [Rust image](rust-service/README.md) for v2. Both use versioned Docker Hub tags with Linux amd64 and ARM64 variants.
 
 ### Switching runtimes during a security incident
 
-We offer both Java and Rust so operators can move v2 traffic to an unaffected runtime when a zero-day vulnerability is disclosed in one implementation or its runtime. Both services implement the same v2 HTTP API and use the same encryption and signing wire formats. This lets operators switch without changing v2 clients, buying time to assess and patch the affected deployment. An issue in a shared protocol or dependency needs mitigation in every affected deployment.
+The Java and Rust services implement the same v2 API and encryption and signing formats. When a vulnerability affects one implementation or runtime, switch v2 traffic to the unaffected implementation while patching the affected deployment. Apply mitigations for shared components wherever they are used.
 
-Configure and test both images before an incident. During a switch, start new encryption sessions with recipient keys issued by the replacement instance. Existing sessions require the original instance's in-memory keys, so restart those sessions if the affected instance must be taken offline. [Rust service configuration](rust-service/README.md)
-
-### Java image
-
-Build the Java application first, then build and run the image.
-
-```sh
-./gradlew build
-docker build -t rahasya:local .
-docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m \
-  --cap-drop ALL --security-opt no-new-privileges \
-  -p 127.0.0.1:8080:8080 rahasya:local
-```
-
-The image uses a digest-pinned, shell-free Chainguard Java 27 runtime on Linux amd64 and ARM64. It runs as UID and GID `65532`. Make mounted runtime secrets readable by that user or group and mount them read-only. Update the pinned digest after validating a newer Java 27 image on both architectures. [Chainguard JRE specifications](https://images.chainguard.dev/directory/image/jre/specifications)
-
-The previously published `gsasikumar/forwardsecrecy:V1.2` image is listed on [Docker Hub](https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags).
+Configure and test both images in advance. Issue fresh recipient keys on the replacement instance for new sessions. Existing sessions need the original instance's in-memory keys. Restart those sessions if the affected instance must be taken offline.
 
 ## Download packages
 
-Open a version on [GitHub Releases](https://github.com/Sahamati/rahasya/releases) and expand **Assets**. For unreleased builds, open a successful [GitHub Actions run](https://github.com/Sahamati/rahasya/actions) and look under **Artifacts**. For builds run on a fork, open the Actions run on that fork.
+Open a version on [GitHub Releases](https://github.com/Sahamati/rahasya/releases) and expand **Assets**. For unreleased builds, open the relevant [GitHub Actions run](https://github.com/Sahamati/rahasya/actions) and look under **Artifacts**. Builds run on a fork publish their artifacts on that fork's Actions run.
 
 | Format | Asset or tag | Architecture |
 | --- | --- | --- |
 | Java JARs | `forwardsecrecy.jar`, `rahasya_ecc25519_x25519.jar` | Same JARs for amd64 and ARM64 |
-| C SDK | `rahasya-c-linux-amd64.tar.gz`, `rahasya-c-linux-arm64.tar.gz` | Choose the matching Linux archive |
+| C SDK | `rahasya-c-linux-amd64.tar.gz`, `rahasya-c-linux-arm64.tar.gz` | Choose the matching Linux SDK |
 | Node.js package | `rahasya-<package-version>.tgz` | Same tarball for amd64 and ARM64 |
 | Rust crate | `rahasya-<crate-version>.crate` | Same source package for both architectures. Link the matching C SDK. |
-| [Docker Hub images](https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags) | `gsasikumar/forwardsecrecy:<version>`, `gsasikumar/forwardsecrecy:rust-<version>` | Docker selects the Linux amd64 or ARM64 image |
+| [Docker Hub images](https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags) | `gsasikumar/forwardsecrecy:<version>`, `gsasikumar/forwardsecrecy:rust-<version>` | Docker selects the Linux amd64 or ARM64 variant |
 
-Extract the C SDK for your architecture and set `CMAKE_PREFIX_PATH` to both the extracted SDK root and its `deps/sodium` directory. Link your application to `Rahasya::X25519`. The SDK contains the shared Rahasya library, headers, CMake package files, and libsodium development files. The Rust crate uses the same SDK. Extract the `.crate` for a Cargo path dependency and set `RAHASYA_LIB_DIR` to the SDK's `lib` directory. Install the Node package with `npm install ./rahasya-<version>.tgz`. [C build guide](c/README-v2.md) · [Rust build guide](rust/README.md)
-
-Docker publication runs when a GitHub release is published. Stable tags such as `v2.0.0` must point to a commit on `main`. A marked prerelease uses a suffixed tag such as `v2.0.0-rc.1`, which publishes Docker tag `2.0.0-rc.1`. An existing Docker tag is skipped. Enable immutable tags on Docker Hub for registry-level enforcement. If GitHub immutable releases are enabled, attach the build artifacts to the draft before publishing. [Docker Hub tag immutability](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/) · [GitHub immutable releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
-
-## Migrate from v1
-
-Follow the [v2 migration guide](docs/v2-migration.md) for the rollout order, a two-instance smoke test, and rollback.
-
-All operations under `/ecc/v1` and `/x25519/v1` are deprecated. They remain available for existing partners and emit the [Deprecation HTTP response header](https://www.rfc-editor.org/rfc/rfc9745.html). No removal date has been set.
-
-| v1 operation | v2 migration path |
-| --- | --- |
-| `GET /generateKey` | Use `POST /crypto/v2/keys` to provision a recipient key. Distribute only its public descriptor. |
-| `POST /getSharedKey` | Use the v2 encrypt and decrypt flow. Rahasya derives the shared secret internally. |
-| `POST /encrypt` | Use `POST /crypto/v2/encrypt` and send the complete returned envelope to the recipient. |
-| `POST /decrypt` | Use `POST /crypto/v2/decrypt` for v2 envelopes. Route existing v1 ciphertext to its original v1 endpoint. |
-
-## Post-quantum encryption v2 pilot
-
-The Java service exposes an opt-in single-shot HPKE API at `/crypto/v2`.
-The default suite `rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2` uses standalone ML-KEM-1024 (`0x0042`), HKDF-SHA512 (`0x0003`), and AES-256-GCM (`0x0002`). Java uses Bouncy Castle 1.87. The profile still has pilot status. A CNSA 2.0 compliance claim requires evaluating the actual protocol, cryptographic modules, authentication, and deployment.
-
-The `-pilot-n` suffix identifies the revision of a Rahasya pilot suite. Once the corresponding profile is approved, its production suite ID will omit the pilot suffix. Treat the approved ID as a new suite when migrating. The full suite ID is used to derive `kid` and to construct the envelope's authenticated data. Register recipient descriptors under the approved ID and use the original pilot ID and matching recipient key for any remaining pilot envelopes.
-
-| Suite ID | Raw public key | Encapsulation |
-| --- | ---: | ---: |
-| `rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2` | 1,568 bytes | 1,568 bytes |
-| `rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1` | 1,216 bytes | 1,120 bytes |
-| `rahasya-hpke-x25519-hkdf-sha256-aes256gcm-1` | 32 bytes | 32 bytes |
-
-| Setting | What it controls |
-| --- | --- |
-| `RAHASYA_CRYPTO_V2_ENABLED` | Temporary rollout switch. Set it to `true` to register the v2 routes. With `false` or unset, v2 is disabled even if a token is configured. |
-| `RAHASYA_CRYPTO_V2_TOKEN` | Bearer credential for v2 requests. When v2 is enabled, Rahasya requires an independently generated, high-entropy URL-safe token of at least 32 characters at startup. |
-
-Rahasya logs a startup warning when the pilot is enabled. To pause the rollout, set `RAHASYA_CRYPTO_V2_ENABLED=false` and restart. Restarting discards in-memory pilot keys, so finish any outstanding decryptions first if they need those keys. Keep the flag in deployments that rely on v2 until a release explicitly removes the switch, then remove it from the deployment configuration.
-
-Use the token over a trusted channel. It grants pilot operator access to the entire v2 instance. Deploy one instance per trust boundary and distribute recipient descriptors through an authenticated channel before enrolling a peer.
-
-| Endpoint | Request and result |
-| --- | --- |
-| `GET /crypto/v2/capabilities` | Lists enabled suites, per-suite formats and `decryptOnly` restrictions, and the maximum plaintext size. |
-| `POST /crypto/v2/keys` | Send `suite` and `audience` to create a local recipient key. To register a peer’s authenticated descriptor for encryption, also send its `publicKey` and `expiresAt`. Verify the returned `kid` against that descriptor. |
-| `GET /crypto/v2/keys/{kid}` | Returns the unexpired public descriptor. |
-| `POST /crypto/v2/encrypt` | Send `context` and `plaintext`. The optional `kid` and `suite` constrain selection. Returns `header`, `enc` and `ciphertext`. |
-| `POST /crypto/v2/decrypt` | Send `envelope` and `expectedContext`. Returns `plaintext` after verifying the envelope with the local recipient key. |
-
-Both context objects have `transaction`, `audience` and `purpose` string fields. Use opaque identifiers of 1–128 ASCII characters matching `[A-Za-z0-9._-]+`. Obtain the expected values from trusted application state. Keep sensitive metadata out of the header. Binary fields are unpadded base64url. Plaintext is limited to 1 MiB. The ciphertext includes the 16-byte authentication tag. Rahasya derives the GCM nonce internally, with a new encapsulation for every encryption call.
-
-For interoperability, HPKE uses Base mode with the ASCII `info` label `Rahasya/crypto/v2`. The associated data is the ASCII encoding of the decimal `header.version`, `header.suite`, `header.kid`, `header.context.transaction`, `header.context.audience`, `header.context.purpose` and `header.messageId`, in that order, with a single LF between fields and no trailing LF. To compute `kid`, hash the ASCII suite ID, one LF, and the raw public key bytes. Encode the full digest as unpadded base64url. The ML-KEM-1024 suite uses SHA-512 and produces an 86-character `kid`. X-Wing and standalone X25519 retain SHA-256 and produce 43-character identifiers.
-
-The pilot keeps up to 256 keys in memory. Local keys expire after one hour. Imported descriptors must expire within one hour. Restarting the service discards its keys, so route v2 calls to the same instance for the lifetime of a pilot key. This custody model does not establish secure erasure or recipient forward secrecy. Base mode relies on the application for sender authentication and replay prevention. Complete independent interoperability testing of the exact AES suite and a cryptographic review before production rollout. [HPKE](https://www.rfc-editor.org/rfc/rfc9180.html) · [IETF hybrid HPKE draft](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq-05)
-
-### Partner migration
-
-The default policy permits only the ML-KEM-1024 pilot suite. Provision new ML-KEM-1024 recipient keys and distribute their descriptors before switching peers. Enable the existing X-Wing suite for partners that still use the ML-KEM-768 + X25519 hybrid. Enable standalone X25519 only in a recipient audience's `decrypt` policy. Decryption requires the matching recipient private key. For ciphertext produced by `/ecc/v1` or `/x25519/v1`, use the corresponding v1 decrypt endpoint with the original key and nonce inputs.
-
-The ML-KEM-1024 `pilot-2` suite replaces the earlier unpublished profiles. If you tested them, use the corresponding earlier build and its original recipient key to open those envelopes before switching. Register fresh recipient descriptors with the `pilot-2` suite ID and allow 86 characters for its `kid`.
-
-```yaml
-rahasya:
-  crypto:
-    v2:
-      policy:
-        defaults:
-          encrypt: [rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2]
-          decrypt: [rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2]
-        partners:
-          partner-a:
-            encrypt: [rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1]
-            decrypt:
-              - rahasya-hpke-xwing-hkdf-sha256-aes256gcm-pilot-1
-              - rahasya-hpke-x25519-hkdf-sha256-aes256gcm-1
-```
-
-Partner entries replace both default lists. Omit a list or set it to `[]` to disable that operation for the entry. Use trusted configuration and register the partner's authenticated public key under the matching audience. Encryption uses the first permitted suite with a valid key, preferring the key with the latest expiry within that suite. An explicit `kid` or `suite` still has to satisfy policy. With no matching key, the API returns HTTP 409. An encryption or decryption failure never retries another suite.
-
-Remove standalone X25519 from all existing `encrypt` lists before upgrading. The service rejects that configuration at startup. For future suite migrations, order suites eligible for encryption by preference. To retire one, remove it from `encrypt` and retain it in `decrypt` for the agreed window. The policy uses the recipient audience for both operations. Sender authorization remains the application's responsibility.
-
-The service logs WARN on startup for enabled pilot and classical compatibility profiles. It also warns once per suite and use category per process for non-preferred encryption or decrypt-only use. Warning lines contain the suite and operation category. The current pilot loads policy at startup and stores keys in memory. Retaining decryptability across policy restarts requires durable key custody before production rollout.
-
-Each registry entry pins a suite ID, encoding sizes and HPKE algorithms. A future profile such as HQC needs a provider implementation, a new immutable suite ID and interoperability validation. It can then be rolled out by audience using the same API and envelope fields.
+The release workflow publishes Docker images when a GitHub release is published. Stable tags must point to a commit on `main`. Prerelease tags such as `v2.0.0-rc.1` carry their suffix through to the image tag. The workflow skips existing image tags. If GitHub immutable releases are enabled, attach the build artifacts to the draft before publishing. [Release workflow](.github/workflows/dockerpublish.yml) · [Docker tag immutability](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/) · [GitHub immutable releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
 ## Interoperability tests
 
-The [standalone test suite](tests/README.md) covers C, Java, Node.js, and Rust. CI runs the suite on native Linux `amd64` and `arm64` runners. Docker releases are configured to publish both architectures under one tag. The Rust crate links against a Rahasya C shared library built for the target architecture.
+From the repository root, use JDK 27, Node.js 26, Rust 1.96, CMake and the native dependencies in the [test guide](tests/README.md). On a native Linux amd64 or ARM64 host, the same commands build the pinned native dependencies and run the full suite.
 
-For ML-DSA-87 JWS and detached signatures, see [v2 signing and Docker setup](docs/signing-v2.md).
+```sh
+sh tests/build-native-deps.sh "$PWD/build/native-deps"
+RAHASYA_TEST_RUST=1 sh tests/run.sh \
+  -DCMAKE_PREFIX_PATH="$PWD/build/native-deps/sodium" \
+  -DOpenSSL_DIR="$PWD/build/native-deps/boringssl/lib/cmake/OpenSSL"
+```
+
+The suite checks legacy vectors, v2 encryption and signing across Java, C, Node.js, and Rust, and rejection of invalid inputs. CI also runs [HTTP interoperability tests](tests/container-contract.py) against the Java and Rust containers on both Linux architectures. Use the language guides for individual builds and tests.
+
+## Contributing
+
+Open a feature branch and submit a pull request. Describe behavior or wire-format changes and run the relevant language tests. For changes to cryptography, key handling, or envelope encoding, run the cross-language suite with test keys and check both architectures in CI. Get review approval before merging. [Contribution guidelines](.github/CONTRIBUTING.md) · [Contributor project notes](AGENTS.md)

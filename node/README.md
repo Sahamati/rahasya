@@ -66,3 +66,13 @@ npm pack --dry-run
 Run the repository's `tests/run.sh` for Java and C interoperability. The package is distributed under Apache-2.0. The legacy X25519 source includes its original MIT notice.
 
 The `signing` export and the `rahasya-signing-key` command support ML-DSA-87 with wrapped files. See the [signing guide](../docs/signing-v2.md).
+
+## Debug
+
+From `node/`, run one test file under the Node inspector. Attach your debugger to port 9229 on loopback and resume execution to step through `v2.js` or the calling test.
+
+```sh
+node --inspect-brk=127.0.0.1:9229 --test --test-isolation=none test/package.test.mjs
+```
+
+Use `test/signing.test.mjs` for signing. To check the runtime and bundled OpenSSL version used by your process, run `node -p 'process.versions'`. Use disposable key material while debugging.
