@@ -16,6 +16,26 @@ repositories {
 }
 
 def springBootBom = org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
+def bouncyCastle = 'org.bouncycastle:bcprov-jdk18on:1.87'
+
+def legacyJava = sourceSets.create('legacyJava')
+sourceSets.test.java.srcDir 'tests/java'
+
+def legacyJavaJar = tasks.register('legacyJavaJar', Jar) {
+    archiveFileName = 'rahasya_ecc25519_x25519.jar'
+    from legacyJava.output
+    from 'LICENSE'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.named('compileLegacyJavaJava', JavaCompile) {
+    options.release = 8
+}
+
+tasks.named('assemble') {
+    dependsOn legacyJavaJar
+}
 
 dependencies {
     implementation platform(springBootBom)
@@ -23,7 +43,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.micrometer:micrometer-registry-prometheus'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
-    implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+    implementation bouncyCastle
+    legacyJavaImplementation bouncyCastle
     implementation 'org.jspecify:jspecify'
 
     developmentOnly platform(springBootBom)
@@ -33,6 +54,7 @@ dependencies {
     annotationProcessor 'org.projectlombok:lombok'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation files(legacyJavaJar)
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
@@ -43,8 +65,6 @@ bootJar {
 jar {
     enabled = false
 }
-
-sourceSets.test.java.srcDir 'tests/java'
 
 test {
     inputs.property('cInterop', providers.environmentVariable('RAHASYA_C_V2_INTEROP').orElse(''))

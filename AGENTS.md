@@ -5,6 +5,7 @@ Rahasya is a cryptography project for Account Aggregator integrations. Applicati
 ## Project map
 
 - `src/main/java/io/yaazhi/forwardsecrecy/` contains the Spring Boot service. `ForwardSecrecyApplication` registers the Bouncy Castle provider. `v2/` implements HPKE envelopes and suite policy. `controller/` exposes the deprecated `/ecc/v1` and `/x25519/v1` endpoints.
+- `src/legacyJava/java/` contains the historical embedded ECDH API. Gradle assembles it as a separate Java 8-targeted JAR.
 - `src/test/java/io/yaazhi/forwardsecrecy/` contains JUnit 5 tests for the application context, both controller flows, and an RFC 7748 X25519 vector.
 - `c/` builds the native Rahasya C/C++ library as a static or shared library, exported as `Rahasya::X25519`. It exposes v1 key agreement via `X25519.h` and v2 HPKE via `RahasyaV2.h` when built with `RAHASYA_BUILD_V2=ON`.
 - `node/` is the installable Rahasya Node.js package. It exports v2 HPKE and v1 X25519 key agreement and session-key derivation. `x25519.js` demonstrates the legacy API. `tests/node/` contains package adapters and an independent compatibility fixture generator.

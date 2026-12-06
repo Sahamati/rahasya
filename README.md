@@ -24,6 +24,15 @@ java -jar build/libs/forwardsecrecy.jar
 
 Use `./gradlew test` to run the tests or `./gradlew bootRun` to start the service directly. The [Swagger UI](http://localhost:8080/swagger-ui.html) serves the [OpenAPI 3 document](http://localhost:8080/v3/api-docs).
 
+### Java release artifacts
+
+| JAR | Use |
+| --- | --- |
+| `forwardsecrecy.jar` | Executable Spring Boot service for Java 27 |
+| `rahasya_ecc25519_x25519.jar` | [Embeddable library for legacy Java ECDH integrations](docs/java-library.md) |
+
+Gradle builds both JARs, and GitHub Releases carries both. The legacy library is built from source and uses a separately resolved Bouncy Castle provider.
+
 ## Run with Docker
 
 Choose the [Java or Rust container](rust-service/README.md) for the v2 HTTP API, or use the [Rust crate](rust/README.md) to embed Rahasya. The Java image also provides the legacy v1 HTTP endpoints. For tag `v<version>`, the Docker Hub tags are `gsasikumar/forwardsecrecy:<version>` for Java and `gsasikumar/forwardsecrecy:rust-<version>` for Rust.
@@ -52,7 +61,7 @@ The previously published `gsasikumar/forwardsecrecy:V1.2` image is listed on [Do
 
 ## Download packages
 
-Published [GitHub Releases](https://github.com/Sahamati/rahasya/releases) carry the Java JAR, C SDK archives for Linux amd64 and ARM64, a Rust source `.crate`, and a Node `.tgz`. Development builds upload the same files under **Artifacts** on the GitHub Actions run.
+Published [GitHub Releases](https://github.com/Sahamati/rahasya/releases) carry both Java JARs, C SDK archives for Linux amd64 and ARM64, a Rust source `.crate`, and a Node `.tgz`. Development builds upload the same files under **Artifacts** on the GitHub Actions run.
 
 Extract the C SDK for your architecture and set `CMAKE_PREFIX_PATH` to both the extracted SDK root and its `deps/sodium` directory. Link your application to `Rahasya::X25519`. The SDK contains the shared Rahasya library, headers, CMake package files, and libsodium development files. The Rust crate uses the same SDK. Extract the `.crate` for a Cargo path dependency and set `RAHASYA_LIB_DIR` to the SDK's `lib` directory. Install the Node package with `npm install ./rahasya-<version>.tgz`. [C build guide](c/README-v2.md) · [Rust build guide](rust/README.md)
 

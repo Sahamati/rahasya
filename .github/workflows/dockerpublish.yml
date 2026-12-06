@@ -85,12 +85,20 @@ jobs:
           path: build/rust-image/${{ matrix.platform }}
           if-no-files-found: error
 
-      - name: Upload build artifact
+      - name: Upload executable Java service JAR
         if: matrix.platform == 'amd64'
         uses: actions/upload-artifact@v7
         with:
           name: forwardsecrecy.jar
           path: build/libs/forwardsecrecy.jar
+          if-no-files-found: error
+
+      - name: Upload legacy Java library JAR
+        if: matrix.platform == 'amd64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: rahasya-legacy-java
+          path: build/libs/rahasya_ecc25519_x25519.jar
           if-no-files-found: error
 
       - name: Package C, Rust and Node downloads
@@ -133,7 +141,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: release-assets
-          pattern: '{forwardsecrecy.jar,rahasya-c-linux-*,rahasya-rust,rahasya-node}'
+          pattern: '{forwardsecrecy.jar,rahasya-legacy-java,rahasya-c-linux-*,rahasya-rust,rahasya-node}'
           merge-multiple: true
 
       - name: Attach downloads to the GitHub release
