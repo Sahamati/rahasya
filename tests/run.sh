@@ -10,7 +10,7 @@ if [ "$rust_enabled" = 1 ]; then
     set -- "$@" -DBUILD_SHARED_LIBS=ON
 fi
 
-cmake -S C-X25519 -B "$native_build" "$@" \
+cmake -S c -B "$native_build" "$@" \
     -DBUILD_TESTING=ON -DRAHASYA_BUILD_V2=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build "$native_build" --config Release --parallel
 (ctest --test-dir "$native_build" -C Release --output-on-failure)

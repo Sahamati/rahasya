@@ -29,7 +29,7 @@ pub struct KeyPair {
     pub privatekey: [u8; 32],
 }
 
-// The C headers in C-X25519/src define these layouts, lifetimes and return codes.
+// The C headers in c/src define these layouts, lifetimes and return codes.
 unsafe extern "C" {
     pub fn x25519_generate_key_pair(key: *mut KeyPair) -> c_int;
     pub fn x25519_shared_secret(secret: *mut u8, private_key: *const u8, peer: *const u8) -> c_int;

@@ -58,7 +58,7 @@ Compact JWS uses the protected JSON header `{"alg":"ML-DSA-87","kid":"..."}` in 
 
 ## C and Node libraries
 
-Build C with `RAHASYA_BUILD_V2=ON` and the patched BoringSSL from the [native v2 guide](../C-X25519/README-v2.md). Include `<RahasyaSigning.h>` and call `rahasya_signing_open_file` once at application startup with the two file paths, purpose and expected `kid`. Use `rahasya_sign_jws` or `rahasya_sign_detached` with the matching handle. Verification uses a trusted raw public key from the JWK's `pub` field. Release the handle with `rahasya_signing_close`.
+Build C with `RAHASYA_BUILD_V2=ON` and the patched BoringSSL from the [native v2 guide](../c/README-v2.md). Include `<RahasyaSigning.h>` and call `rahasya_signing_open_file` once at application startup with the two file paths, purpose and expected `kid`. Use `rahasya_sign_jws` or `rahasya_sign_detached` with the matching handle. Verification uses a trusted raw public key from the JWK's `pub` field. Release the handle with `rahasya_signing_close`.
 
 In Node, call `signing.openKeyFile(keyPath, secretPath, purpose, kid)` once. The returned handle exposes its public `jwk` and either `signJws(payload)` or `signDetached(payload)`. Use `signing.verifyJws(jwk, token)` or `signing.verifyDetached(jwk, payload, result)` with a trusted JWK for the correct purpose.
 

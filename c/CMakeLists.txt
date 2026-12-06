@@ -55,6 +55,10 @@ if(BUILD_TESTING)
 endif()
 
 set(rahasya_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/Rahasya")
+set(RAHASYA_STATIC_V2 OFF)
+if(RAHASYA_BUILD_V2 AND NOT BUILD_SHARED_LIBS)
+    set(RAHASYA_STATIC_V2 ON)
+endif()
 configure_package_config_file(cmake/RahasyaConfig.cmake.in
     "${CMAKE_CURRENT_BINARY_DIR}/RahasyaConfig.cmake"
     INSTALL_DESTINATION "${rahasya_package_dir}"

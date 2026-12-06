@@ -5,6 +5,7 @@ edition = "2024"
 license = "Apache-2.0"
 description = "Rust API for Rahasya encryption and signing backed by the native Rahasya library"
 readme = "README.md"
+repository = "https://github.com/Sahamati/rahasya"
 links = "X25519"
 
 [dependencies]

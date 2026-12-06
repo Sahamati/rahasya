@@ -4,7 +4,7 @@ Rahasya exposes the existing native crypto provider through a safe Rust API. The
 
 ## Build
 
-Use Rust 1.96 and a matching-architecture Rahasya C 0.3 shared library. Build it with `RAHASYA_BUILD_V2=ON` and `BUILD_SHARED_LIBS=ON` from the [native v2 build guide](../C-X25519/README-v2.md). That build requires libsodium and the pinned, patched BoringSSL provider. When building shared Rahasya, use position-independent native dependencies.
+Use Rust 1.96 and a matching-architecture Rahasya C 0.3 shared library. Build it with `RAHASYA_BUILD_V2=ON` and `BUILD_SHARED_LIBS=ON` from the [native v2 build guide](../c/README-v2.md). That build requires libsodium and the pinned, patched BoringSSL provider. When building shared Rahasya, use position-independent native dependencies.
 
 Set `RAHASYA_LIB_DIR` to the absolute path of the installed library directory when building. The runtime linker must also find that directory. For a development shell:
 

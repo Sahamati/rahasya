@@ -1,6 +1,6 @@
 @PACKAGE_INIT@
 
-if(@RAHASYA_BUILD_V2@ AND NOT TARGET OpenSSL::Crypto)
+if(@RAHASYA_STATIC_V2@ AND NOT TARGET OpenSSL::Crypto)
     include(CMakeFindDependencyMacro)
     find_dependency(OpenSSL CONFIG)
 endif()

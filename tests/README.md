@@ -1,6 +1,6 @@
 # Rahasya interoperability tests
 
-Run this suite from a checkout of Rahasya. It builds the C peer, runs the native and Node.js tests, and runs the Java tests with both peers enabled. It requires Java 27, Node.js 26, CMake, libsodium 1.0.22 or newer, and BoringSSL with ML-KEM-1024 and X-Wing HPKE support. Follow the [C v2 build guide](../C-X25519/README-v2.md) to install the native dependencies.
+Run this suite from a checkout of Rahasya. It builds the C peer, runs the native and Node.js tests, and runs the Java tests with both peers enabled. It requires Java 27, Node.js 26, CMake, libsodium 1.0.22 or newer, and BoringSSL with ML-KEM-1024 and X-Wing HPKE support. Follow the [C v2 build guide](../c/README-v2.md) to install the native dependencies.
 
 ```sh
 sh tests/run.sh -DOpenSSL_DIR="$HOME/.local/rahasya-boringssl/lib/cmake/OpenSSL"

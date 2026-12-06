@@ -21,19 +21,19 @@ rahasya_prefix="$HOME/.local/rahasya-v2"
 
 git clone https://github.com/google/boringssl.git "$boring_src"
 git -C "$boring_src" checkout b7698d190a815bfe1b7af5cbea46606b2968a574
-git -C "$boring_src" apply "$PWD/C-X25519/patches/boringssl-hpke-sha512.patch"
+git -C "$boring_src" apply "$PWD/c/patches/boringssl-hpke-sha512.patch"
 cmake -S "$boring_src" -B "$boring_src/build-rahasya" \
   -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$boring_prefix"
 cmake --build "$boring_src/build-rahasya" --parallel
 cmake --install "$boring_src/build-rahasya"
 
-cmake -S C-X25519 -B C-X25519/build/v2 \
+cmake -S c -B c/build/v2 \
   -DRAHASYA_BUILD_V2=ON -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release \
   -DOpenSSL_DIR="$boring_prefix/lib/cmake/OpenSSL" -DCMAKE_INSTALL_PREFIX="$rahasya_prefix"
-cmake --build C-X25519/build/v2
-ctest --test-dir C-X25519/build/v2 --output-on-failure
-cmake --install C-X25519/build/v2
+cmake --build c/build/v2
+ctest --test-dir c/build/v2 --output-on-failure
+cmake --install c/build/v2
 ```
 
 `OpenSSL_DIR` points to BoringSSL’s CMake package, which uses that package name. Use the same BoringSSL provider in the consumer and avoid linking an unprefixed second OpenSSL-compatible provider into the same process. Build with `-DBUILD_SHARED_LIBS=ON` for a shared library. The v1-only build needs only libsodium and remains the default.
@@ -77,7 +77,7 @@ When reading JSON into the C envelope, validate lengths before copying and termi
 After building C with `BUILD_TESTING=ON`, run the following from the repository root with Java 27. Both toolchains must target the machine running Gradle. When using a multi-config generator, point the variable at the executable in its configuration directory.
 
 ```sh
-RAHASYA_C_V2_INTEROP="$PWD/C-X25519/build/v2/rahasya_v2_interop" \
+RAHASYA_C_V2_INTEROP="$PWD/c/build/v2/rahasya_v2_interop" \
   ./gradlew test --tests 'io.yaazhi.forwardsecrecy.v2.NativeV2InteropTest' --rerun-tasks
 ```
 

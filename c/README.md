@@ -7,7 +7,7 @@ This native library implements X25519 key agreement and session-key derivation. 
 Install CMake 3.13 or later, a compiler, and libsodium 1.0.22 or later with its development headers. Run the test script from the repository root.
 
 ```sh
-sh C-X25519/test.sh
+sh c/test.sh
 ```
 
 The script builds `libX25519.a` and runs the CTest suite. The tests check the RFC 7748 shared-secret vector, the Java and Node v1 HKDF output, the existing C BLAKE2b output, and rejection of a low-order public key. The tests print no private keys or session keys.
@@ -17,10 +17,10 @@ The script builds `libX25519.a` and runs the CTest suite. The tests check the RF
 These commands install a static library, public header, and CMake package into a user-owned prefix. Pass `-DBUILD_SHARED_LIBS=ON` at configure time if you need a shared library.
 
 ```sh
-cmake -S C-X25519 -B C-X25519/build/install \
+cmake -S c -B c/build/install \
   -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
   -DCMAKE_INSTALL_PREFIX="$HOME/.local/rahasya"
-cmake --build C-X25519/build/install --config Release --target install
+cmake --build c/build/install --config Release --target install
 ```
 
 In the consuming project's `CMakeLists.txt`, find and link the installed target. Set `-DCMAKE_PREFIX_PATH="$HOME/.local/rahasya"` when configuring the consumer. The target supplies the header search path and links libsodium.

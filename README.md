@@ -2,7 +2,9 @@
 
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/8d51e12ebfff45c1a212af0f38aaa0cc)](https://www.codacy.com/gh/Sahamati/rahasya/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=Sahamati/rahasya&amp;utm_campaign=Badge_Grade)
 
-Rahasya provides cryptographic key agreement and encryption for Account Aggregator integrations. Embed the [C/C++ library](C-X25519/README.md), the [Node.js package](node/README.md), or the [Rust crate](rust/README.md), or run the Java REST service as a JAR or Docker container. The libraries and service use the same v2 envelope format. See the [native v2 guide](C-X25519/README-v2.md) for C/C++ build instructions.
+Rahasya provides cryptographic key agreement and encryption for Account Aggregator integrations. Embed the [C/C++ library](c/README.md), the [Node.js package](node/README.md), or the [Rust crate](rust/README.md), or run the Java REST service as a JAR or Docker container. The libraries and service use the same v2 envelope format. See the [native v2 guide](c/README-v2.md) for C/C++ build instructions.
+
+The [encryption protocol](protocol.md) covers the legacy v1 exchange, the v2 wire format, and suite transitions. The [ReBIT specification change request](request-for-spec-changes.md) compares the current and proposed AA payloads.
 
 __NOTE__: This project is moved from gsasikumar/forwardsecrecy as on 25/08/2021
 
@@ -34,7 +36,17 @@ docker run --rm -p 8080:8080 rahasya:local
 
 The previously published `gsasikumar/forwardsecrecy:V1.2` image is listed on [Docker Hub](https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags).
 
+## Download packages
+
+Published [GitHub Releases](https://github.com/Sahamati/rahasya/releases) carry the Java JAR, C SDK archives for Linux amd64 and ARM64, a Rust source `.crate`, and a Node `.tgz`. Development builds upload the same files under **Artifacts** on the GitHub Actions run.
+
+Extract the C SDK for your architecture and set `CMAKE_PREFIX_PATH` to both the extracted SDK root and its `deps/sodium` directory. Link your application to `Rahasya::X25519`. The SDK contains the shared Rahasya library, headers, CMake package files, and libsodium development files. The Rust crate uses the same SDK. Extract the `.crate` for a Cargo path dependency and set `RAHASYA_LIB_DIR` to the SDK's `lib` directory. Install the Node package with `npm install ./rahasya-<version>.tgz`. [C build guide](c/README-v2.md) · [Rust build guide](rust/README.md)
+
+Docker publication runs when a GitHub release is published. Stable tags such as `v2.0.0` must point to a commit on `main`. A marked prerelease uses a suffixed tag such as `v2.0.0-rc.1`, which publishes Docker tag `2.0.0-rc.1`. An existing Docker tag is skipped. Enable immutable tags on Docker Hub for registry-level enforcement. If GitHub immutable releases are enabled, attach the build artifacts to the draft before publishing. [Docker Hub tag immutability](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/) · [GitHub immutable releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+
 ## Migrate from v1
+
+Follow the [v2 migration guide](docs/v2-migration.md) for the rollout order, a two-instance smoke test, and rollback.
 
 All operations under `/ecc/v1` and `/x25519/v1` are deprecated. They remain available for existing partners and emit the [Deprecation HTTP response header](https://www.rfc-editor.org/rfc/rfc9745.html). No removal date has been set.
 
@@ -49,6 +61,8 @@ All operations under `/ecc/v1` and `/x25519/v1` are deprecated. They remain avai
 
 The Java service exposes an opt-in single-shot HPKE API at `/crypto/v2`.
 The default suite `rahasya-hpke-mlkem1024-hkdf-sha512-aes256gcm-pilot-2` uses standalone ML-KEM-1024 (`0x0042`), HKDF-SHA512 (`0x0003`), and AES-256-GCM (`0x0002`). Java uses Bouncy Castle 1.87. The profile still has pilot status. A CNSA 2.0 compliance claim requires evaluating the actual protocol, cryptographic modules, authentication, and deployment.
+
+The `-pilot-n` suffix identifies the revision of a Rahasya pilot suite. Once the corresponding profile is approved, its production suite ID will omit the pilot suffix. Treat the approved ID as a new suite when migrating. The full suite ID is used to derive `kid` and to construct the envelope's authenticated data. Register recipient descriptors under the approved ID and use the original pilot ID and matching recipient key for any remaining pilot envelopes.
 
 | Suite ID | Raw public key | Encapsulation |
 | --- | ---: | ---: |

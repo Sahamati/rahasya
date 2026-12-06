@@ -78,14 +78,87 @@ jobs:
           path: build/libs/forwardsecrecy.jar
           if-no-files-found: error
 
+      - name: Package C, Rust and Node downloads
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: sh tests/package-artifacts.sh "$PLATFORM" "$RUNNER_TEMP/rahasya-deps" build/downloads
+
+      - name: Upload C SDK
+        uses: actions/upload-artifact@v7
+        with:
+          name: rahasya-c-linux-${{ matrix.platform }}
+          path: build/downloads/rahasya-c-linux-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+
+      - name: Upload Rust crate
+        if: matrix.platform == 'amd64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: rahasya-rust
+          path: build/downloads/*.crate
+          if-no-files-found: error
+
+      - name: Upload Node package
+        if: matrix.platform == 'amd64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: rahasya-node
+          path: build/downloads/*.tgz
+          if-no-files-found: error
+
+  release-assets:
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-assets-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Attach downloads to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for asset in release-assets/*; do
+            test -f "$asset"
+            if printf '%s\n' "$existing" | grep -Fxq "${asset##*/}"; then
+              continue
+            fi
+            gh release upload "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY"
+          done
+
   publish:
     needs: build
-    if: github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    concurrency:
+      group: docker-release-${{ github.ref }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check the Docker release tag
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          stable='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          preview='^v[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9][A-Za-z0-9.-]*$'
+          if [ "$PRERELEASE" = true ]; then
+            [[ "$GITHUB_REF_NAME" =~ $preview ]] || { echo 'Use a version tag with a prerelease suffix'; exit 1; }
+          else
+            [[ "$GITHUB_REF_NAME" =~ $stable ]] || { echo 'Use a vMAJOR.MINOR.PATCH release tag'; exit 1; }
+            git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main || {
+              echo 'Stable Docker releases must be tagged from main'; exit 1;
+            }
+          fi
 
       - uses: actions/download-artifact@v8
         with:
@@ -104,4 +177,13 @@ jobs:
       - name: Build and push the multi-architecture image
         run: |
           image="gsasikumar/forwardsecrecy:${GITHUB_REF_NAME#v}"
+          if result=$(docker buildx imagetools inspect "$image" 2>&1); then
+            echo "Docker tag already exists: $image"
+            exit 0
+          fi
+          if ! grep -Fxq "ERROR: docker.io/$image: not found" <<< "$result" &&
+             ! grep -Fxq "ERROR: $image: not found" <<< "$result"; then
+            printf '%s\n' "$result" >&2
+            exit 1
+          fi
           docker buildx build --platform linux/amd64,linux/arm64 --tag "$image" --push .

@@ -6,7 +6,7 @@ Rahasya is a cryptography project for Account Aggregator integrations. Applicati
 
 - `src/main/java/io/yaazhi/forwardsecrecy/` contains the Spring Boot service. `ForwardSecrecyApplication` registers the Bouncy Castle provider. `v2/` implements HPKE envelopes and suite policy. `controller/` exposes the deprecated `/ecc/v1` and `/x25519/v1` endpoints.
 - `src/test/java/io/yaazhi/forwardsecrecy/` contains JUnit 5 tests for the application context, both controller flows, and an RFC 7748 X25519 vector.
-- `C-X25519/` builds the native Rahasya C/C++ library as a static or shared library, exported as `Rahasya::X25519`. It exposes v1 key agreement via `X25519.h` and v2 HPKE via `RahasyaV2.h` when built with `RAHASYA_BUILD_V2=ON`.
+- `c/` builds the native Rahasya C/C++ library as a static or shared library, exported as `Rahasya::X25519`. It exposes v1 key agreement via `X25519.h` and v2 HPKE via `RahasyaV2.h` when built with `RAHASYA_BUILD_V2=ON`.
 - `node/` is the installable Rahasya Node.js package. It exports v2 HPKE and v1 X25519 key agreement and session-key derivation. `x25519.js` demonstrates the legacy API. `tests/node/` contains package adapters and an independent compatibility fixture generator.
 - `rust/` is the Rust crate. It uses the C shared library for v1 key agreement, v2 envelopes, and signing. Its native bindings are private to the crate.
 - `tests/` contains the C, Java, Node.js, and Rust interoperability suite and its runner.
@@ -14,7 +14,7 @@ Rahasya is a cryptography project for Account Aggregator integrations. Applicati
 ## Build and validate
 
 - Java uses the checked-in Gradle 9.9.3 wrapper and a Java 27 toolchain. Use JDK 27 for the build and runtime. Run `./gradlew test` for tests, `./gradlew build` for the full build, or `./gradlew bootRun` to start the service. The local Swagger UI is at `http://localhost:8080/swagger-ui.html`.
-- For C, install libsodium 1.0.22 or newer with development headers. Run `sh C-X25519/test.sh` for the default native build and tests. Use the [C v2 build guide](C-X25519/README-v2.md) for BoringSSL with ML-KEM-1024 and X-Wing HPKE and the full native v2 build.
+- For C, install libsodium 1.0.22 or newer with development headers. Run `sh c/test.sh` for the default native build and tests. Use the [C v2 build guide](c/README-v2.md) for BoringSSL with ML-KEM-1024 and X-Wing HPKE and the full native v2 build.
 
 - On Node.js 26 or newer, run `npm --prefix node test`. Run `npm pack --dry-run` from `node/` to inspect the registry artifact.
 - Run `RAHASYA_TEST_RUST=1 sh tests/run.sh` with the native dependency paths described in [the interoperability guide](tests/README.md) to test across all implementations. CI uses native Linux `amd64` and `arm64` runners.

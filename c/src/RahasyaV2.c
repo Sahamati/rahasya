@@ -10,7 +10,7 @@
 #include <string.h>
 
 #ifndef EVP_HPKE_HKDF_SHA512
-#error "Rahasya v2 requires BoringSSL with HKDF-SHA512 for HPKE. See C-X25519/README-v2.md."
+#error "Rahasya v2 requires BoringSSL with HKDF-SHA512 for HPKE. See c/README-v2.md."
 #endif
 
 typedef struct {
