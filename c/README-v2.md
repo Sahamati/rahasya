@@ -12,6 +12,8 @@ Choose ML-KEM-1024 for new integrations and X-Wing (ML-KEM-768 + X25519) for hyb
 
 ## Compile and install
 
+To use a prebuilt Linux SDK, select the matching amd64 or ARM64 release archive and follow the [SDK setup instructions](README.md#download-and-use-the-native-sdk). These source build commands run on a host for the target architecture. Build BoringSSL and libsodium for that same architecture.
+
 Install CMake 3.22 or later, a C/C++ toolchain with C++17 support and libsodium 1.0.22 or later with development headers. Build BoringSSL at commit `b7698d190a815bfe1b7af5cbea46606b2968a574` with the [HKDF-SHA512 patch](patches/boringssl-hpke-sha512.patch). The patch exposes `EVP_hpke_hkdf_sha512` through BoringSSL’s existing HPKE HKDF implementation. Run these commands from the Rahasya repository root.
 
 ```sh
@@ -40,7 +42,7 @@ cmake --install c/build/v2
 
 ## Link and use
 
-Configure your application with `-DCMAKE_PREFIX_PATH="$rahasya_prefix" -DOpenSSL_DIR="$boring_prefix/lib/cmake/OpenSSL"`. Enable both `C` and `CXX` in the consuming CMake project so the linker can resolve the static BoringSSL dependency. Application source can be entirely C.
+For a source build using static BoringSSL, configure your application with `-DCMAKE_PREFIX_PATH="$rahasya_prefix" -DOpenSSL_DIR="$boring_prefix/lib/cmake/OpenSSL"`. Enable both `C` and `CXX` in the consuming CMake project so the linker can resolve the static BoringSSL dependency. Application source can be entirely C.
 
 ```cmake
 find_package(Rahasya 0.3 CONFIG REQUIRED)

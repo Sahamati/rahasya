@@ -4,7 +4,7 @@ The Rust image serves Rahasya's v2 encryption and signing HTTP API on port 8080.
 
 ## Run the Rust image
 
-GitHub releases build both Linux amd64 and ARM64 variants. For a git tag `v<version>`, use `gsasikumar/forwardsecrecy:rust-<version>` for Rust or `gsasikumar/forwardsecrecy:<version>` for Java. Prerelease suffixes remain part of both tags.
+Find versions on [GitHub Releases](https://github.com/Sahamati/rahasya/releases) and pull the corresponding image from [Docker Hub](https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags). For a git tag `v<version>`, use `gsasikumar/forwardsecrecy:rust-<version>` for Rust or `gsasikumar/forwardsecrecy:<version>` for Java. Prerelease suffixes remain part of both tags. Docker selects the matching Linux amd64 or ARM64 image.
 
 Generate a bearer token and put it in a file readable by container UID or GID `65532`. Then start the service with the token mounted read-only.
 
@@ -26,9 +26,9 @@ Set `RAHASYA_VERSION` to the release version without its leading `v`. The Rust `
 
 The Rust service implements the Java v2 route and success-body formats. Clients should use HTTP status codes to handle failures. The Rust service has its own environment configuration and does not load Spring configuration files. Refer to the [API overview](../README.md#post-quantum-encryption-v2-pilot) and [signing routes](../docs/signing-v2.md).
 
-## Build locally
+## Build on Linux amd64 or ARM64
 
-Build the shared C provider using the [native guide](../c/README-v2.md). On Linux, if the provider output is in `build/interop/native`, run the following from the repository root. Set `RAHASYA_LIB_DIR` to an absolute provider directory to use a different build.
+On a native host for the target architecture, build the matching shared C provider using the [native guide](../c/README-v2.md). If the provider output is in `build/interop/native`, run the following from the repository root. Set `RAHASYA_LIB_DIR` to an absolute provider directory to use a different build.
 
 ```sh
 sh tests/build-rust-image-inputs.sh

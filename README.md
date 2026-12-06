@@ -4,6 +4,8 @@
 
 Rahasya provides cryptographic key agreement and encryption for Account Aggregator integrations. Embed the [C/C++ library](c/README.md), the [Node.js package](node/README.md), or the [Rust crate](rust/README.md), or run the Java REST service as a JAR or Docker container. The libraries and service use the same v2 envelope format. See the [native v2 guide](c/README-v2.md) for C/C++ build instructions.
 
+For build, installation, and usage instructions, see the [Java guide](docs/java-library.md), [C and C++ guide](c/README.md), [Node.js guide](node/README.md), [Rust crate guide](rust/README.md), or [Rust service guide](rust-service/README.md).
+
 The [encryption protocol](protocol.md) covers the legacy v1 exchange, the v2 wire format, and suite transitions. The [ReBIT specification change request](request-for-spec-changes.md) compares the current and proposed AA payloads.
 
 __NOTE__: This project is moved from gsasikumar/forwardsecrecy as on 25/08/2021
@@ -61,7 +63,15 @@ The previously published `gsasikumar/forwardsecrecy:V1.2` image is listed on [Do
 
 ## Download packages
 
-Published [GitHub Releases](https://github.com/Sahamati/rahasya/releases) carry both Java JARs, C SDK archives for Linux amd64 and ARM64, a Rust source `.crate`, and a Node `.tgz`. Development builds upload the same files under **Artifacts** on the GitHub Actions run.
+Open a version on [GitHub Releases](https://github.com/Sahamati/rahasya/releases) and expand **Assets**. For unreleased builds, open a successful [GitHub Actions run](https://github.com/Sahamati/rahasya/actions) and look under **Artifacts**. For builds run on a fork, open the Actions run on that fork.
+
+| Format | Asset or tag | Architecture |
+| --- | --- | --- |
+| Java JARs | `forwardsecrecy.jar`, `rahasya_ecc25519_x25519.jar` | Same JARs for amd64 and ARM64 |
+| C SDK | `rahasya-c-linux-amd64.tar.gz`, `rahasya-c-linux-arm64.tar.gz` | Choose the matching Linux archive |
+| Node.js package | `rahasya-<package-version>.tgz` | Same tarball for amd64 and ARM64 |
+| Rust crate | `rahasya-<crate-version>.crate` | Same source package for both architectures. Link the matching C SDK. |
+| [Docker Hub images](https://hub.docker.com/r/gsasikumar/forwardsecrecy/tags) | `gsasikumar/forwardsecrecy:<version>`, `gsasikumar/forwardsecrecy:rust-<version>` | Docker selects the Linux amd64 or ARM64 image |
 
 Extract the C SDK for your architecture and set `CMAKE_PREFIX_PATH` to both the extracted SDK root and its `deps/sodium` directory. Link your application to `Rahasya::X25519`. The SDK contains the shared Rahasya library, headers, CMake package files, and libsodium development files. The Rust crate uses the same SDK. Extract the `.crate` for a Cargo path dependency and set `RAHASYA_LIB_DIR` to the SDK's `lib` directory. Install the Node package with `npm install ./rahasya-<version>.tgz`. [C build guide](c/README-v2.md) · [Rust build guide](rust/README.md)
 

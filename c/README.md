@@ -1,8 +1,26 @@
-# Rahasya C X25519 library
+# Rahasya for C and C++
 
-This native library implements X25519 key agreement and session-key derivation. A C or C++ application can link it directly and perform these operations in process.
+Rahasya provides in-process v2 HPKE encryption and signing, plus legacy X25519 key agreement and session-key derivation.
 
-## Build and test
+## Download and use the native SDK
+
+Open a version on [GitHub Releases](https://github.com/Sahamati/rahasya/releases) and expand **Assets**. Choose `rahasya-c-linux-amd64.tar.gz` for Linux x86-64 or `rahasya-c-linux-arm64.tar.gz` for Linux AArch64. The matching SDK is also available in **Artifacts** on a successful [GitHub Actions run](https://github.com/Sahamati/rahasya/actions).
+
+Extract the archive. From the consuming CMake project's directory, set `CMAKE_PREFIX_PATH` to the SDK root and its bundled libsodium prefix. Link to `Rahasya::X25519` in your project as shown below.
+
+```sh
+sdk=/absolute/path/to/extracted/rahasya-c-linux-amd64
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$sdk;$sdk/deps/sodium"
+cmake --build build
+```
+
+On ARM64, set `sdk` to the extracted ARM64 directory. Make the SDK's `lib/` directory discoverable by the runtime linker. For a local Linux test, include that directory in `LD_LIBRARY_PATH`. See the [v2 guide](README-v2.md#link-and-use) for HPKE calls and the [signing guide](../docs/signing-v2.md#c-and-node-libraries) for ML-DSA-87.
+
+## Build from source on amd64 or ARM64
+
+Use a native host and toolchain for your target architecture. The compiler, libsodium, BoringSSL, and Rahasya library must target the same architecture. CI builds the published SDK separately on Linux amd64 and ARM64. On macOS, build the library and its dependencies for the target Mac architecture.
+
+Follow the [v2 build guide](README-v2.md#compile-and-install) for the full SDK. The following steps build and test the default v1-only library.
 
 Install CMake 3.13 or later, a compiler, and libsodium 1.0.22 or later with its development headers. Run the test script from the repository root.
 

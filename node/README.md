@@ -2,15 +2,27 @@
 
 Rahasya is an in-process Node.js library for the same v2 encrypted envelope format as the Rahasya Java service and C library. It uses built-in `node:crypto` with zero npm dependencies. Use Node.js 26 or newer. [Node.js crypto documentation](https://nodejs.org/api/crypto.html)
 
-## Install from this checkout
+## Download and install
 
-From `node/`, run `npm pack`. Install the generated tarball from your application directory.
+Open a version on [GitHub Releases](https://github.com/Sahamati/rahasya/releases), expand **Assets**, and download `rahasya-<package-version>.tgz`. For unreleased builds, download `rahasya-node` from **Artifacts** on a successful [GitHub Actions run](https://github.com/Sahamati/rahasya/actions).
+
+Install the tarball in the consuming application.
 
 ```sh
 npm install /path/to/rahasya-0.1.0.tgz
 ```
 
-The npm package name in this checkout is `rahasya`. Confirm registry name availability and publishing rights before releasing it.
+## Build on amd64 or ARM64
+
+Use Node.js 26 or newer for the target machine's architecture. The same package works on amd64 and ARM64 because it uses the installed Node.js runtime's built-in crypto. Run the following from the repository root.
+
+```sh
+cd node
+npm test
+npm pack
+```
+
+Install the resulting tarball with the same command shown above. GitHub Releases is the download location for the npm tarball.
 
 ## Seal and open a v2 envelope
 
@@ -38,7 +50,7 @@ console.log(plaintext.toString('utf8'));
 
 Treat `kid` as an opaque identifier. ML-KEM-1024 uses an 86-character SHA-512 identifier. The compatibility suites retain their 43-character SHA-256 identifiers.
 
-Use the Java service's authenticated public descriptor directly with `seal`. To register a Node recipient in Java for encryption, send the descriptor's `suite`, `audience`, and `publicKey` to `POST /crypto/v2/keys` with an `expiresAt` within the service's allowed window, then verify the returned `kid`. The application is responsible for descriptor expiry, sender authentication, and replay protection. The ML-KEM-1024 and X-Wing suites use Rahasya pilot profiles. [Rahasya v2 API](https://github.com/gsasikumar/rahasya#post-quantum-encryption-v2-pilot)
+Use the Java service's authenticated public descriptor directly with `seal`. To register a Node recipient in Java for encryption, send the descriptor's `suite`, `audience`, and `publicKey` to `POST /crypto/v2/keys` with an `expiresAt` within the service's allowed window, then verify the returned `kid`. The application is responsible for descriptor expiry, sender authentication, and replay protection. The ML-KEM-1024 and X-Wing suites use Rahasya pilot profiles. [Rahasya v2 API](../README.md#post-quantum-encryption-v2-pilot)
 
 ## Legacy v1 interoperability
 
@@ -53,4 +65,4 @@ npm pack --dry-run
 
 Run the repository's `tests/run.sh` for Java and C interoperability. The package is distributed under Apache-2.0. The legacy X25519 source includes its original MIT notice.
 
-The `signing` export and the `rahasya-signing-key` command support ML-DSA-87 with wrapped files. See the [signing guide](https://github.com/gsasikumar/rahasya/blob/dev/docs/signing-v2.md).
+The `signing` export and the `rahasya-signing-key` command support ML-DSA-87 with wrapped files. See the [signing guide](../docs/signing-v2.md).

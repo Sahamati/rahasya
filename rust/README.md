@@ -2,9 +2,22 @@
 
 Rahasya exposes the existing native crypto provider through a safe Rust API. The crate supports the same v1 X25519 key agreement and session derivation, v2 HPKE envelopes, and ML-DSA-87 signing as the C library. It uses the installed native implementation for encryption, signing, and wrapped-key loading. Envelope, public descriptor, public JWK, and detached signature types implement Serde with the Java and Node JSON field names.
 
-## Build
+## Download and install
 
-Use Rust 1.96 and a matching-architecture Rahasya C 0.3 shared library. Build it with `RAHASYA_BUILD_V2=ON` and `BUILD_SHARED_LIBS=ON` from the [native v2 build guide](../c/README-v2.md). That build requires libsodium and the pinned, patched BoringSSL provider. When building shared Rahasya, use position-independent native dependencies.
+Open a version on [GitHub Releases](https://github.com/Sahamati/rahasya/releases) and expand **Assets**. Download `rahasya-<crate-version>.crate` and the matching Linux C SDK from the same release. For unreleased builds, download `rahasya-rust` and the matching `rahasya-c-linux-*` artifact from **Artifacts** on a successful [GitHub Actions run](https://github.com/Sahamati/rahasya/actions).
+
+Extract the crate and SDK. The crate is Rust source and the same archive works on amd64 and ARM64. For example, extract the crate under `vendor/` in your application and add it to `Cargo.toml` as a path dependency.
+
+```toml
+[dependencies]
+rahasya = { path = "vendor/rahasya-0.1.0" }
+```
+
+Set `RAHASYA_LIB_DIR` to the absolute path of the extracted C SDK's `lib/` directory and run `cargo build` in your application. Make the same directory visible to the runtime linker when you launch the application. For the containerized API, see the [Rust service guide](../rust-service/README.md).
+
+## Build on amd64 or ARM64
+
+Use Rust 1.96 and a matching-architecture Rahasya C 0.3 shared library. Use the release SDK on Linux, or follow the [native v2 build guide](../c/README-v2.md) with `RAHASYA_BUILD_V2=ON` and `BUILD_SHARED_LIBS=ON`. A source build requires libsodium and the pinned, patched BoringSSL provider. Build shared Rahasya with position-independent native dependencies.
 
 Set `RAHASYA_LIB_DIR` to the absolute path of the installed library directory when building. The runtime linker must also find that directory. For a development shell:
 
@@ -12,6 +25,7 @@ Set `RAHASYA_LIB_DIR` to the absolute path of the installed library directory wh
 export RAHASYA_LIB_DIR=/absolute/path/to/rahasya/lib
 export LD_LIBRARY_PATH="$RAHASYA_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export DYLD_LIBRARY_PATH="$RAHASYA_LIB_DIR${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+cargo build --locked --manifest-path rust/Cargo.toml
 cargo test --locked --manifest-path rust/Cargo.toml
 ```
 
