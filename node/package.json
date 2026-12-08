@@ -1,0 +1,38 @@
+{
+  "name": "rahasya",
+  "version": "0.1.0",
+  "description": "Rahasya hybrid encryption and legacy X25519 interoperability for Node.js",
+  "license": "Apache-2.0",
+  "type": "commonjs",
+  "main": "./index.js",
+  "exports": "./index.js",
+  "files": [
+    "index.js",
+    "v1.js",
+    "v2.js",
+    "signing.js",
+    "signing-key.js"
+  ],
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "prepack": "npm test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gsasikumar/rahasya.git",
+    "directory": "node"
+  },
+  "keywords": [
+    "rahasya",
+    "hpke",
+    "x25519",
+    "ml-kem",
+    "post-quantum"
+  ],
+  "bin": {
+    "rahasya-signing-key": "./signing-key.js"
+  }
+}

@@ -70,7 +70,6 @@ class ECCControllerTest {
         decryptCipherParam.setRemoteKeyMaterial(ourSerializedKeyPair.getKeyMaterial());
         
         CipherResponse decryptedCipherResponse = eccController.decrypt(decryptCipherParam);
-        //System.out.println(decryptedCipherResponse.getBase64Data());
         assertEquals(base64Data, new String(Base64.getDecoder().decode(decryptedCipherResponse.getBase64Data())), "Encrypted and Decrypted Successfully");
 
     } 
@@ -90,13 +89,11 @@ class ECCControllerTest {
         //Happening on Server
         SecretKeySpec spec = new SecretKeySpec(clientPublicKey, serverPrivateKey);
         SerializedSecretKey serverSideKey = eccController.getSharedKey(spec);
-        System.out.println("The key that is generated on server side is ["+serverSideKey.getKey());
 
         //Happening on Client
         SecretKeySpec mobileSpec = new SecretKeySpec(serverPublicKey, clientPrivateKey);
         SerializedSecretKey clientSideKey = eccController.getSharedKey(mobileSpec);
-        System.out.println("The key that is generated on client side is ["+clientSideKey.getKey());
 
-        Assertions.assertEquals(serverSideKey.getKey(),clientSideKey.getKey());
+        Assertions.assertTrue(serverSideKey.getKey().equals(clientSideKey.getKey()), "Both peers derived the same key");
     }
 }

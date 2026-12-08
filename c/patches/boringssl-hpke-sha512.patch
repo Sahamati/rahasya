@@ -1,0 +1,30 @@
+--- a/include/openssl/hpke.h
++++ b/include/openssl/hpke.h
+@@ -86,11 +86,13 @@
+ // The following constants are KDF identifiers.
+ #define EVP_HPKE_HKDF_SHA256 0x0001
+ #define EVP_HPKE_HKDF_SHA384 0x0002
++#define EVP_HPKE_HKDF_SHA512 0x0003
+
+ // The following functions are KDF algorithms which may be used with HPKE. If
+ // unsure, use `EVP_hpke_hkdf_sha256`.
+ OPENSSL_EXPORT const EVP_HPKE_KDF *EVP_hpke_hkdf_sha256(void);
+ OPENSSL_EXPORT const EVP_HPKE_KDF *EVP_hpke_hkdf_sha384(void);
++OPENSSL_EXPORT const EVP_HPKE_KDF *EVP_hpke_hkdf_sha512(void);
+
+ // EVP_HPKE_KDF_id returns the HPKE KDF identifier for `kdf`.
+ OPENSSL_EXPORT uint16_t EVP_HPKE_KDF_id(const EVP_HPKE_KDF *kdf);
+--- a/crypto/hpke/hpke.cc
++++ b/crypto/hpke/hpke.cc
+@@ -1079,6 +1079,11 @@
+   return &kKDF;
+ }
+
++const EVP_HPKE_KDF *EVP_hpke_hkdf_sha512() {
++  static const EVP_HPKE_KDF kKDF = {EVP_HPKE_HKDF_SHA512, &EVP_sha512};
++  return &kKDF;
++}
++
+ uint16_t EVP_HPKE_KDF_id(const EVP_HPKE_KDF *kdf) { return kdf->id; }
+
+ const EVP_MD *EVP_HPKE_KDF_hkdf_md(const EVP_HPKE_KDF *kdf) {

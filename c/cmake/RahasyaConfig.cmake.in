@@ -1,0 +1,22 @@
+@PACKAGE_INIT@
+
+if(@RAHASYA_STATIC_V2@ AND NOT TARGET OpenSSL::Crypto)
+    include(CMakeFindDependencyMacro)
+    find_dependency(OpenSSL CONFIG)
+endif()
+
+if(NOT TARGET sodium)
+    set(_rahasya_saved_module_path "${CMAKE_MODULE_PATH}")
+    set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR};${CMAKE_MODULE_PATH}")
+    find_package(sodium @RAHASYA_SODIUM_MIN_VERSION@ QUIET MODULE)
+    set(CMAKE_MODULE_PATH "${_rahasya_saved_module_path}")
+    unset(_rahasya_saved_module_path)
+    if(NOT sodium_FOUND)
+        set(Rahasya_FOUND FALSE)
+        set(Rahasya_NOT_FOUND_MESSAGE "Rahasya requires libsodium @RAHASYA_SODIUM_MIN_VERSION@ or newer with development headers")
+        return()
+    endif()
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/RahasyaTargets.cmake")
+check_required_components(Rahasya)

@@ -1,6 +1,6 @@
 package io.yaazhi.forwardsecrecy.dto;
 
-import io.micrometer.core.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;

@@ -1,36 +1,8 @@
-FROM azul/zulu-openjdk-alpine:11 as packager
+# Chainguard Java 27 JRE, pinned to the Linux amd64 and arm64 image index.
+FROM cgr.dev/chainguard/jre:latest@sha256:5c21a9bb5f893590ca0fc3cd9d14d518466695d2ee037d058f2be64d809820e6
 LABEL maintainer="gsasikumar@github"
 
-
-RUN { \
-        java --version ; \
-        echo "jlink version:" && \
-        /usr/lib/jvm/zulu11/bin/jlink --version ; \
-    }
-ENV JAVA_MINIMAL=/opt/jre
-# build modules distribution
-RUN /usr/lib/jvm/zulu11/bin/jlink \
-    --verbose \
-    --add-modules \
-        java.base,java.sql,java.naming,java.desktop,java.management,java.security.jgss,java.instrument \
-        # java.naming - javax/naming/NamingException
-        # java.desktop - java/beans/PropertyEditorSupport
-        # java.management - javax/management/MBeanServer
-        # java.security.jgss - org/ietf/jgss/GSSException
-        # java.instrument - java/lang/instrument/IllegalClassFormatException
-    --compress 2 \
-    --strip-debug \
-    --no-header-files \
-    --no-man-pages \
-    --output "$JAVA_MINIMAL"
-
-# Second stage, add only our minimal "JRE" distr and our app
-FROM gcr.io/distroless/java11-debian11
-
-ENV JAVA_MINIMAL=/opt/jre
-ENV PATH="$PATH:$JAVA_MINIMAL/bin"
-COPY --from=packager "$JAVA_MINIMAL" "$JAVA_MINIMAL"
-
+COPY --chmod=0444 build/libs/forwardsecrecy.jar /forwardsecrecy.jar
+USER 65532:65532
 EXPOSE 8080
-ADD ./build/libs/forwardsecrecy.jar forwardsecrecy.jar
-ENTRYPOINT ["java","-Djava.security.egd=file:/dev/./urandom", "-jar","/forwardsecrecy.jar"]
+ENTRYPOINT ["/usr/bin/java", "-jar", "/forwardsecrecy.jar"]
